@@ -1,0 +1,21 @@
+{
+  "name": "dealpantry-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled --port 8787 --ip 127.0.0.1 --var FIREBASE_PROJECT_ID:demo-dealpantry",
+    "db:local": "wrangler d1 migrations apply dealpantry --local",
+    "db:remote": "wrangler d1 migrations apply dealpantry --remote",
+    "deploy": "npm run web && wrangler deploy",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "web": "rm -rf public && mkdir public && cp ../web/index.html ../web/app.css ../web/legal.css ../web/icon.png public/ && cp -R ../web/privacy ../web/support public/ && esbuild ../web/app.ts --bundle --minify --target=es2022 --outfile=public/app.js && v=$(date +%s) && sed -i '' -e \"s#/app.css#/app.css?v=$v#\" -e \"s#/app.js#/app.js?v=$v#\" public/index.html"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.1",
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "wrangler": "^4.174.0"
+  }
+}
