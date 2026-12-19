@@ -5,7 +5,7 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useDeals } from '@/features/deals/use-deals';
 import { CATEGORY_EMOJI } from '@/features/deals/labels';
 import { openLink } from '@/features/deals/open-link';
-import { Badges, Icon, SaveButton } from '@/features/deals/parts';
+import { Badges, SaveButton } from '@/features/deals/parts';
 import { useSaved, type Saved } from '@/features/deals/saved';
 import { agoText, won } from '@/lib/format';
 import { Empty, showToast } from '@/ui/feedback';
@@ -24,16 +24,18 @@ function SavedRow({ entry, price, gone }: { entry: Saved; price: number | null; 
         style={({ pressed }) => [styles.link, { backgroundColor: pressed ? colors.fill : colors.background }]}>
         <View style={[styles.emoji, { backgroundColor: colors.fill }]}><Text style={styles.emojiText}>{entry.category ? CATEGORY_EMOJI[entry.category] : '🛒'}</Text></View>
         <View style={styles.body}>
-          <Badges item={entry.item} mall={entry.mall} />
-          <Text numberOfLines={2}>{entry.title}</Text>
-          <Text variant={price === null ? 'caption' : 'price'} color={price === null ? 'secondary' : 'text'} tabular>{price === null ? '가격은 링크에서 확인' : won(price)}</Text>
+          <View style={styles.top}>
+            <Badges item={entry.item} mall={entry.mall} style={styles.badges} />
+            <Text variant="caption" color="secondary" style={styles.ago}>{agoText(entry.at)} 담음</Text>
+          </View>
+          <Text numberOfLines={1}>{entry.title}</Text>
           <View style={styles.meta}>
-            <Icon name="bookmark" size={12} color={colors.secondary} />
-            <Text variant="caption" color="secondary">{agoText(entry.at)} 담음{gone ? ' · 목록에서 내려간 딜' : ''}</Text>
+            <Text variant={price === null ? 'caption' : 'price'} color={price === null ? 'secondary' : 'text'} tabular style={price !== null && styles.price}>{price === null ? '가격은 링크에서 확인' : won(price)}</Text>
+            {gone && <Text variant="caption" color="secondary">목록에서 내려간 딜</Text>}
           </View>
         </View>
       </Pressable>
-      <View style={styles.save}><SaveButton entry={() => rest} title={entry.title} /></View>
+      <View style={styles.save}><SaveButton bare entry={() => rest} title={entry.title} /></View>
     </View>
   );
 }
@@ -62,12 +64,16 @@ export default function SavedScreen() {
 
 const styles = StyleSheet.create({
   lead: { paddingHorizontal: GUTTER, paddingTop: space.sm, paddingBottom: space.sm },
-  row: { flexDirection: 'row', alignItems: 'flex-start' },
-  link: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', paddingLeft: GUTTER, paddingRight: space.sm, paddingVertical: 14 },
-  emoji: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginRight: space.md },
-  emojiText: { fontSize: 21, lineHeight: 26 },
-  body: { flex: 1, gap: 5 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  save: { paddingRight: GUTTER - 4, paddingTop: 14 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  link: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', paddingLeft: GUTTER, paddingRight: space.xs, paddingVertical: 12 },
+  emoji: { width: 44, height: 44, borderRadius: 6, alignItems: 'center', justifyContent: 'center', marginRight: space.md, marginTop: 2 },
+  emojiText: { fontSize: 22, lineHeight: 28 },
+  body: { flex: 1, gap: 3 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  badges: { flex: 1, minWidth: 0 },
+  ago: { fontSize: 12, flexShrink: 0 },
+  price: { fontSize: 17, lineHeight: 22 },
+  meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6 },
+  save: { paddingRight: GUTTER - 12 },
   footer: { paddingHorizontal: GUTTER, paddingVertical: space.xl },
 });

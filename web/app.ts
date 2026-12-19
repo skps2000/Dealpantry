@@ -106,26 +106,42 @@ function history(deal: RankedDeal) {
 const badges = (item: string, where: string) =>
   `<span class="badges"><span class="badge">${esc(item)}</span><span class="badge mall">${esc(where)}</span></span>`;
 
-function meta(deal: RankedDeal) {
-  return `<span class="meta sub">${source(deal)}<span>${icon('truck')}${esc(shippingText(deal.shipping))}</span><span>${icon('clock')}${agoText(deal.postedAt)}</span></span>`;
+const isSaved = (key: string) => saved.some((s) => s.key === key);
+/** bare는 목록 행용: 글자 없이 아이콘만 (터치 영역 44px 유지) */
+const saveButton = (key: string, title: string, bare = false) => {
+  const on = isSaved(key);
+  return `<button type="button" class="save${bare ? ' bare' : ''}" data-save="${esc(key)}" aria-pressed="${on}" aria-label="${esc(title)} ${on ? '담기 취소' : '담기'}">${icon('bookmark')}${bare ? '' : `<span>${on ? '담음' : '담기'}</span>`}</button>`;
+};
+
+/** 목록 행 가격 옆 칩. 비교할 기록이 없으면 비운다. 빨강은 "평소보다 쌈"에만 쓴다 */
+function chips(deal: RankedDeal, percent: number | null) {
+  const { comparison: c, history: h } = deal;
+  let out = '';
+  if (c && h && h.count >= 2) {
+    if (c.price <= h.low) out += `<span class="chip best">${icon('trophy')}역대 최저가</span>`;
+    else {
+      const more = Math.round((c.price / h.low - 1) * 100);
+      out += `<span class="chip">${icon('up')}${more > 0 ? `역대가 +${more}%` : '역대 최저가 수준'}</span>`;
+    }
+  }
+  if (percent) out += `<span class="chip red">${icon('down')}평소보다 ${percent}%↓</span>`;
+  return out;
 }
 
-const isSaved = (key: string) => saved.some((s) => s.key === key);
-const saveButton = (key: string, title: string) => {
-  const on = isSaved(key);
-  return `<button type="button" class="save" data-save="${esc(key)}" aria-pressed="${on}" aria-label="${esc(title)} ${on ? '담기 취소' : '담기'}">${icon('bookmark')}<span>${on ? '담음' : '담기'}</span></button>`;
-};
+/** 3줄 압축 행의 첫 줄: 배지와 시간 */
+const topLine = (item: string, where: string, time: string) => `<span class="top">${badges(item, where)}<span class="sub ago">${time}</span></span>`;
 
 function dealRow(deal: RankedDeal, index: number) {
   const percent = saving(deal);
   const unit = deal.comparison ? compareText(deal.comparison) : '';
-  const tags = [percent && `<span class="tag red">${icon('down')}평소보다 ${percent}% 저렴</span>`].filter(Boolean).join('');
-  return `<li class="deal"><a href="${safeUrl(deal.url)}" target="_blank" rel="noopener noreferrer"><span class="rank">${index + 1}</span>
-    <span class="emoji" aria-hidden="true">${CATEGORY_EMOJI[deal.category]}</span><span class="body">
-    ${badges(deal.itemName, mallName(deal.mall))}<span class="clamp">${esc(deal.product)}</span>
-    <span class="prices">${deal.price === null ? '<span class="sub">가격은 링크에서 확인</span>' : `<span class="price">${won(deal.price)}</span>`}<span class="sub">${unit}</span></span>
-    ${history(deal)}${tags && `<span class="tags">${tags}</span>`}${meta(deal)}</span></a>
-    ${saveButton(`d:${deal.id}`, deal.product)}</li>`;
+  // 무료배송과 "별도 확인"은 줄을 늘릴 만한 정보가 아니라 행에서 뺀다
+  const ship = deal.shipping.kind === 'fee' || deal.shipping.kind === 'conditional' ? `<span class="sub">${esc(shippingText(deal.shipping))}</span>` : '';
+  return `<li class="deal"><a href="${safeUrl(deal.url)}" target="_blank" rel="noopener noreferrer">
+    <span class="emoji" aria-hidden="true">${CATEGORY_EMOJI[deal.category]}<span class="rank">${index + 1}</span></span><span class="body">
+    ${topLine(deal.itemName, mallName(deal.mall), agoText(deal.postedAt))}<span class="one">${esc(deal.product)}</span>
+    <span class="prices">${deal.price === null ? '<span class="sub">가격은 링크에서 확인</span>' : `<span class="price">${won(deal.price)}</span>`}${unit && `<span class="sub">${unit}</span>`}${chips(deal, percent)}${ship}</span>
+    <span class="sr">${index + 1}번, 출처 ${SOURCE_LABEL[deal.source] ?? '커뮤니티'}, ${esc(shippingText(deal.shipping))}</span></span></a>
+    ${saveButton(`d:${deal.id}`, deal.product, true)}</li>`;
 }
 
 /** 지난 24시간 안에 올라온 딜 중 반응과 가격을 합친 점수가 높은 5개 */
@@ -198,10 +214,9 @@ function savedScreen() {
     const live = s.key.startsWith('d:') ? data?.deals.find((d) => `d:${d.id}` === s.key) : undefined;
     const price = live ? live.price : s.price;
     const link = s.url ? safeUrl(s.url) : null;
-    const body = `<span class="emoji" aria-hidden="true">${savedTitle(s)}</span><span class="body">${badges(s.item, s.mall)}<span class="clamp">${esc(s.title)}</span>
-      <span class="prices">${price === null ? '<span class="sub">가격은 링크에서 확인</span>' : `<span class="price">${won(price)}</span>`}</span>
-      <span class="meta sub"><span>${icon('bookmark')}${agoText(s.at)} 담음</span>${s.key.startsWith('d:') && data && !live ? '<span>목록에서 내려간 딜</span>' : ''}</span></span>`;
-    return `<li class="deal">${link ? `<a href="${link}" target="_blank" rel="noopener noreferrer">${body}</a>` : `<button type="button" class="link" data-example>${body}</button>`}${saveButton(s.key, s.title)}</li>`;
+    const body = `<span class="emoji" aria-hidden="true">${savedTitle(s)}</span><span class="body">${topLine(s.item, s.mall, `${agoText(s.at)} 담음`)}<span class="one">${esc(s.title)}</span>
+      <span class="prices">${price === null ? '<span class="sub">가격은 링크에서 확인</span>' : `<span class="price">${won(price)}</span>`}${s.key.startsWith('d:') && data && !live ? '<span class="sub">목록에서 내려간 딜</span>' : ''}</span></span>`;
+    return `<li class="deal">${link ? `<a href="${link}" target="_blank" rel="noopener noreferrer">${body}</a>` : `<button type="button" class="link" data-example>${body}</button>`}${saveButton(s.key, s.title, true)}</li>`;
   });
   return `<h1 class="big">담은 상품</h1>
     ${rows.length

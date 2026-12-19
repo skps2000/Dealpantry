@@ -1,5 +1,5 @@
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Touchable } from '../../ui/controls';
 import { Text } from '../../ui/text';
@@ -13,10 +13,10 @@ export function Icon({ name, size = 14, color }: { name: SymbolViewProps['name']
 }
 
 /** 제목 위 배지: 무엇(생수, 삼겹살)과 어디서(네이버쇼핑, 쿠팡) */
-export function Badges({ item, mall }: { item: string; mall: string }) {
+export function Badges({ item, mall, style }: { item: string; mall: string; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
   return (
-    <View style={styles.badges}>
+    <View style={[styles.badges, style]}>
       <View style={[styles.badge, { backgroundColor: colors.text }]}><Text style={styles.badgeText} color="onText">{item}</Text></View>
       <View style={[styles.badge, { borderWidth: 1, borderColor: colors.line }]}><Text style={[styles.badgeText, { fontWeight: '600' }]}>{mall}</Text></View>
     </View>
@@ -50,8 +50,32 @@ export function HistoryLine({ history }: { history: History }) {
   );
 }
 
-/** 즐겨찾기처럼 눌러서 담고, 다시 눌러 뺀다 */
-export function SaveButton({ entry, title, compact }: { entry: () => Omit<Saved, 'at'>; title: string; compact?: boolean }) {
+/** 목록 행 가격 옆에 붙는 짧은 칩. 비교할 기록이 없으면 아무것도 그리지 않는다. 빨강은 "평소보다 쌈"에만 쓴다 */
+export function HistoryChips({ history, saving }: { history: History; saving: number | null }) {
+  const colors = useColors();
+  const best = history.kind === 'best';
+  return (
+    <>
+      {history.kind !== 'none' && (
+        <View style={[styles.chip, { backgroundColor: best ? colors.text : colors.fill }]}>
+          <Icon name={best ? 'trophy' : 'chart.line.uptrend.xyaxis'} size={11} color={best ? colors.onText : colors.secondary} />
+          <Text style={styles.chipText} color={best ? 'onText' : 'secondary'} tabular>
+            {best ? '역대 최저가' : history.more === '최저가 수준' ? '역대 최저가 수준' : `역대가 ${history.more}`}
+          </Text>
+        </View>
+      )}
+      {saving !== null && (
+        <View style={[styles.chip, { borderWidth: 1, borderColor: colors.deal, paddingVertical: 1 }]}>
+          <Icon name="arrow.down.right" size={11} color={colors.deal} />
+          <Text style={styles.chipText} color="deal" tabular>평소보다 {saving}%↓</Text>
+        </View>
+      )}
+    </>
+  );
+}
+
+/** 즐겨찾기처럼 눌러서 담고, 다시 눌러 뺀다. bare는 글자 없이 아이콘만 (터치 영역 44pt 유지) */
+export function SaveButton({ entry, title, compact, bare }: { entry: () => Omit<Saved, 'at'>; title: string; compact?: boolean; bare?: boolean }) {
   const colors = useColors();
   const key = entry().key;
   const on = useSaved().some((s) => s.key === key);
@@ -61,9 +85,9 @@ export function SaveButton({ entry, title, compact }: { entry: () => Omit<Saved,
       accessibilityLabel={`${title} ${on ? '담기 취소' : '담기'}`}
       accessibilityState={{ selected: on }}
       onPress={() => toggleSaved(entry)}
-      style={[compact ? styles.saveRow : styles.save]}>
-      <Icon name={on ? 'bookmark.fill' : 'bookmark'} size={compact ? 17 : 21} color={on ? colors.text : colors.secondary} />
-      <Text variant="label" color={on ? 'text' : 'secondary'} style={{ fontSize: 11 }}>{on ? '담음' : '담기'}</Text>
+      style={[bare ? styles.saveBare : compact ? styles.saveRow : styles.save]}>
+      <Icon name={on ? 'bookmark.fill' : 'bookmark'} size={compact || bare ? 19 : 21} color={on ? colors.text : colors.secondary} />
+      {!bare && <Text variant="label" color={on ? 'text' : 'secondary'} style={{ fontSize: 11 }}>{on ? '담음' : '담기'}</Text>}
     </Touchable>
   );
 }
@@ -75,5 +99,8 @@ const styles = StyleSheet.create({
   hist: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignSelf: 'flex-start', columnGap: 6, rowGap: 2, paddingHorizontal: space.sm, paddingVertical: 5, borderRadius: radius.sm },
   histMuted: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   save: { width: 44, alignItems: 'center', gap: 2, paddingVertical: 6 },
+  saveBare: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2 },
+  chipText: { fontSize: 11, lineHeight: 15, fontWeight: '700' },
   saveRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingVertical: 6, alignSelf: 'flex-start' },
 });

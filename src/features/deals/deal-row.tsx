@@ -7,13 +7,14 @@ import { Text } from '../../ui/text';
 import { GUTTER, radius, space, useColors } from '../../ui/theme';
 import { CATEGORY_EMOJI, compareText, historyOf } from './labels';
 import { openLink } from './open-link';
-import { Badges, HistoryLine, Icon, SaveButton } from './parts';
+import { Badges, HistoryChips, SaveButton } from './parts';
 import { savingOf } from './use-deals';
 
 export const dealEntry = (deal: RankedDeal) => ({
   key: `d:${deal.id}`, url: deal.url, title: deal.product, item: deal.itemName, mall: mallName(deal.mall), price: deal.price, category: deal.category,
 });
 
+/** 3줄 압축 행: 배지·시간 / 제목 / 가격·단위가격·칩. 순위는 썸네일 모서리에 겹친다 */
 export function DealRow({ deal, rank }: { deal: RankedDeal; rank: number }) {
   const colors = useColors();
   const saving = savingOf(deal);
@@ -21,54 +22,56 @@ export function DealRow({ deal, rank }: { deal: RankedDeal; rank: number }) {
   const price = deal.price === null ? '가격은 링크에서 확인' : won(deal.price);
   const unit = deal.comparison ? compareText(deal.comparison) : null;
   const shipping = shippingText(deal.shipping);
+  // 무료배송과 "별도 확인"은 줄을 늘릴 만한 정보가 아니라 행에서 뺀다
+  const showShipping = deal.shipping.kind === 'fee' || deal.shipping.kind === 'conditional';
   const history = historyOf(deal);
   const tag = saving ? `평소보다 ${saving}% 저렴` : null;
   const source = SOURCE_LABEL[deal.source] ?? '커뮤니티';
+  const ago = agoText(deal.postedAt);
   return (
     <View style={styles.row}>
       <Pressable
         onPress={() => void openLink(deal.url)}
         accessibilityRole="link"
-        accessibilityLabel={[`${rank}번`, deal.itemName, mall, deal.product, price, unit, history.text, tag, `출처 ${source}`, shipping].filter(Boolean).join(', ')}
+        accessibilityLabel={[`${rank}번`, deal.itemName, mall, deal.product, price, unit, history.text, tag, `출처 ${source}`, shipping, ago].filter(Boolean).join(', ')}
         style={({ pressed }) => [styles.link, { backgroundColor: pressed ? colors.fill : colors.background }]}>
-        <Text variant="heading" tabular color={rank <= 3 ? 'text' : 'secondary'} style={styles.rank}>{rank}</Text>
-        <View style={[styles.emoji, { backgroundColor: colors.fill }]}><Text style={styles.emojiText}>{CATEGORY_EMOJI[deal.category]}</Text></View>
-        <View style={styles.body}>
-          <Badges item={deal.itemName} mall={mall} />
-          <Text numberOfLines={2}>{deal.product}</Text>
-          <View style={styles.prices}>
-            <Text variant={deal.price === null ? 'caption' : 'price'} color={deal.price === null ? 'secondary' : 'text'} tabular>{price}</Text>
-            {unit && <Text variant="caption" color="secondary" tabular>{unit}</Text>}
+        <View style={[styles.thumb, { backgroundColor: colors.fill }]}>
+          <Text style={styles.emojiText}>{CATEGORY_EMOJI[deal.category]}</Text>
+          <View style={[styles.rank, { backgroundColor: rank <= 3 ? colors.text : colors.background, borderColor: rank <= 3 ? colors.text : colors.line }]}>
+            <Text style={styles.rankText} color={rank <= 3 ? 'onText' : 'secondary'} tabular>{rank}</Text>
           </View>
-          <HistoryLine history={history} />
-          {tag && (
-            <View style={[styles.tag, { borderColor: colors.deal }]}>
-              <Icon name="arrow.down.right" size={12} color={colors.deal} />
-              <Text variant="label" color="deal">{tag}</Text>
-            </View>
-          )}
-          <View style={styles.meta}>
-            <View style={styles.metaItem}><Icon name="link" size={12} color={colors.text} /><Text variant="caption" style={{ fontWeight: '600' }}>{source}</Text></View>
-            <View style={styles.metaItem}><Icon name="shippingbox" size={12} color={colors.secondary} /><Text variant="caption" color="secondary">{shipping}</Text></View>
-            <View style={styles.metaItem}><Icon name="clock" size={12} color={colors.secondary} /><Text variant="caption" color="secondary">{agoText(deal.postedAt)}</Text></View>
+        </View>
+        <View style={styles.body}>
+          <View style={styles.top}>
+            <Badges item={deal.itemName} mall={mall} style={styles.badges} />
+            <Text variant="caption" color="secondary" style={styles.ago}>{ago}</Text>
+          </View>
+          <Text numberOfLines={1}>{deal.product}</Text>
+          <View style={styles.prices}>
+            <Text variant={deal.price === null ? 'caption' : 'price'} color={deal.price === null ? 'secondary' : 'text'} tabular style={deal.price !== null && styles.price}>{price}</Text>
+            {unit && <Text variant="caption" color="secondary" tabular>{unit}</Text>}
+            <HistoryChips history={history} saving={saving || null} />
+            {showShipping && <Text variant="caption" color="secondary">{shipping}</Text>}
           </View>
         </View>
       </Pressable>
-      <View style={styles.save}><SaveButton entry={() => dealEntry(deal)} title={deal.product} /></View>
+      <View style={styles.save}><SaveButton bare entry={() => dealEntry(deal)} title={deal.product} /></View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'flex-start' },
-  link: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', paddingLeft: GUTTER, paddingRight: space.sm, paddingVertical: 14 },
-  rank: { width: 24, paddingTop: 8 },
-  emoji: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginRight: space.md },
-  emojiText: { fontSize: 21, lineHeight: 26 },
-  body: { flex: 1, gap: 5 },
-  prices: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: space.sm },
-  tag: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 3, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: 7, paddingVertical: 3 },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 3 },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  save: { paddingRight: GUTTER - 4, paddingTop: 14 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  link: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', paddingLeft: GUTTER, paddingRight: space.xs, paddingVertical: 12 },
+  thumb: { width: 44, height: 44, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', marginRight: space.md, marginTop: 2 },
+  emojiText: { fontSize: 22, lineHeight: 28 },
+  rank: { position: 'absolute', top: -5, left: -5, minWidth: 19, height: 19, borderRadius: 10, borderWidth: 1, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  rankText: { fontSize: 11, lineHeight: 14, fontWeight: '700' },
+  body: { flex: 1, gap: 3 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  badges: { flex: 1, minWidth: 0 },
+  ago: { fontSize: 12, flexShrink: 0 },
+  prices: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, rowGap: 3 },
+  price: { fontSize: 17, lineHeight: 22 },
+  save: { paddingRight: GUTTER - 12 },
 });
