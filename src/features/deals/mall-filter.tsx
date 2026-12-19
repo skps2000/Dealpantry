@@ -18,10 +18,10 @@ export function MallFilter({ malls, value, onChange }: { malls: { name: string; 
             accessibilityLabel={`${name === 'all' ? '전체 판매처' : name} ${count}개`}
             accessibilityState={{ selected: on }}
             onPress={() => { if (!on) { haptic.select(); onChange(name); } }}
-            style={[styles.chip, on ? { backgroundColor: colors.text } : { borderWidth: 1, borderColor: colors.line }, !on && count === 0 && { opacity: 0.45 }]}>
-            {name === 'all' && <Icon name="storefront" size={13} color={on ? colors.onText : colors.text} />}
-            <Text variant="caption" color={on ? 'onText' : 'text'} style={{ fontWeight: '600' }}>{name === 'all' ? '전체 판매처' : name}</Text>
-            <Text variant="caption" color={on ? 'onText' : 'secondary'} tabular style={on && { opacity: 0.7 }}>{count}</Text>
+            style={[styles.chip, on ? { backgroundColor: colors.accent } : { borderWidth: 1, borderColor: colors.line }, !on && count === 0 && { opacity: 0.45 }]}>
+            {name === 'all' && <Icon name="storefront" size={13} color={on ? colors.onAccent : colors.text} />}
+            <Text variant="caption" color={on ? 'onAccent' : 'text'} style={{ fontWeight: '600' }}>{name === 'all' ? '전체 판매처' : name}</Text>
+            <Text variant="caption" color={on ? 'onAccent' : 'secondary'} tabular style={on && { opacity: 0.7 }}>{count}</Text>
           </Touchable>
         );
       })}

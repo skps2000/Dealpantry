@@ -16,7 +16,7 @@ export default function RootLayout() {
   useEffect(() => startSync(), []);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
-      <ThemeProvider value={{ ...base, colors: { ...base.colors, primary: colors.text, background: colors.background, card: colors.background, text: colors.text, border: colors.line } }}>
+      <ThemeProvider value={{ ...base, colors: { ...base.colors, primary: colors.accent, background: colors.background, card: colors.background, text: colors.text, border: colors.line } }}>
         <StatusBar style="auto" />
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="(tabs)" />

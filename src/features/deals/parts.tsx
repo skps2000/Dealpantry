@@ -17,7 +17,7 @@ export function Badges({ item, mall, style }: { item: string; mall: string; styl
   const colors = useColors();
   return (
     <View style={[styles.badges, style]}>
-      <View style={[styles.badge, { backgroundColor: colors.text }]}><Text style={styles.badgeText} color="onText">{item}</Text></View>
+      <View style={[styles.badge, { backgroundColor: colors.accent }]}><Text style={styles.badgeText} color="onAccent">{item}</Text></View>
       <View style={[styles.badge, { borderWidth: 1, borderColor: colors.line }]}><Text style={[styles.badgeText, { fontWeight: '600' }]}>{mall}</Text></View>
     </View>
   );
@@ -35,17 +35,17 @@ export function HistoryLine({ history }: { history: History }) {
   }
   const best = history.kind === 'best';
   return (
-    <View style={[styles.hist, { backgroundColor: best ? colors.text : colors.fill }]}>
-      <Icon name={best ? 'trophy' : 'chart.line.uptrend.xyaxis'} size={13} color={best ? colors.onText : colors.text} />
+    <View style={[styles.hist, { backgroundColor: best ? colors.accent : colors.fill }]}>
+      <Icon name={best ? 'trophy' : 'chart.line.uptrend.xyaxis'} size={13} color={best ? colors.onAccent : colors.text} />
       {best ? (
-        <Text variant="caption" color="onText" style={{ fontWeight: '700' }}>{history.text}</Text>
+        <Text variant="caption" color="onAccent" style={{ fontWeight: '700' }}>{history.text}</Text>
       ) : (
         <>
           <Text variant="caption">{history.text}</Text>
           <Text variant="caption" style={{ fontWeight: '700' }}>{history.more}</Text>
         </>
       )}
-      <Text variant="caption" color={best ? 'onText' : 'secondary'} style={best && { opacity: 0.7 }}>{history.sub}</Text>
+      <Text variant="caption" color={best ? 'onAccent' : 'secondary'} style={best && { opacity: 0.7 }}>{history.sub}</Text>
     </View>
   );
 }
@@ -57,9 +57,9 @@ export function HistoryChips({ history, saving }: { history: History; saving: nu
   return (
     <>
       {history.kind !== 'none' && (
-        <View style={[styles.chip, { backgroundColor: best ? colors.text : colors.fill }]}>
-          <Icon name={best ? 'trophy' : 'chart.line.uptrend.xyaxis'} size={11} color={best ? colors.onText : colors.secondary} />
-          <Text style={styles.chipText} color={best ? 'onText' : 'secondary'} tabular>
+        <View style={[styles.chip, { backgroundColor: best ? colors.accent : colors.fill }]}>
+          <Icon name={best ? 'trophy' : 'chart.line.uptrend.xyaxis'} size={11} color={best ? colors.onAccent : colors.secondary} />
+          <Text style={styles.chipText} color={best ? 'onAccent' : 'secondary'} tabular>
             {best ? '역대 최저가' : history.more === '최저가 수준' ? '역대 최저가 수준' : `역대가 ${history.more}`}
           </Text>
         </View>
@@ -86,7 +86,7 @@ export function SaveButton({ entry, title, compact, bare }: { entry: () => Omit<
       accessibilityState={{ selected: on }}
       onPress={() => toggleSaved(entry)}
       style={[bare ? styles.saveBare : compact ? styles.saveRow : styles.save]}>
-      <Icon name={on ? 'bookmark.fill' : 'bookmark'} size={compact || bare ? 19 : 21} color={on ? colors.text : colors.secondary} />
+      <Icon name={on ? 'bookmark.fill' : 'bookmark'} size={compact || bare ? 19 : 21} color={on ? colors.accent : colors.secondary} />
       {!bare && <Text variant="label" color={on ? 'text' : 'secondary'} style={{ fontSize: 11 }}>{on ? '담음' : '담기'}</Text>}
     </Touchable>
   );

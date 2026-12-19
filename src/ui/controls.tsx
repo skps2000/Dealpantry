@@ -54,8 +54,8 @@ export function Button({ title, onPress, kind = 'primary', loading = false, disa
       accessibilityLabel={title}
       accessibilityHint={hint}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
-      style={[styles.button, { backgroundColor: primary ? colors.text : colors.background, borderColor: primary ? colors.text : colors.line, opacity: disabled ? 0.35 : 1 }, style]}>
-      {loading ? <ActivityIndicator color={primary ? colors.onText : colors.text} /> : <Text variant="heading" color={primary ? 'onText' : 'text'}>{title}</Text>}
+      style={[styles.button, { backgroundColor: primary ? colors.accent : colors.background, borderColor: primary ? colors.accent : colors.line, opacity: disabled ? 0.35 : 1 }, style]}>
+      {loading ? <ActivityIndicator color={primary ? colors.onAccent : colors.text} /> : <Text variant="heading" color={primary ? 'onAccent' : 'text'}>{title}</Text>}
     </Touchable>
   );
 }
@@ -67,8 +67,8 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
       onPress={() => { haptic.select(); onPress(); }}
       accessibilityState={{ selected }}
       hitSlop={6}
-      style={[styles.chip, { backgroundColor: selected ? colors.text : 'transparent', borderColor: selected ? colors.text : colors.line }]}>
-      <Text variant="body" color={selected ? 'onText' : 'text'}>{label}</Text>
+      style={[styles.chip, { backgroundColor: selected ? colors.accent : 'transparent', borderColor: selected ? colors.accent : colors.line }]}>
+      <Text variant="body" color={selected ? 'onAccent' : 'text'}>{label}</Text>
     </Touchable>
   );
 }

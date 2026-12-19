@@ -8,8 +8,8 @@ export default function TabsLayout() {
     <NativeTabs
       backgroundColor={colors.background}
       indicatorColor={colors.fill}
-      tintColor={colors.text}
-      labelStyle={{ selected: { color: colors.text } }}>
+      tintColor={colors.accent}
+      labelStyle={{ selected: { color: colors.accent } }}>
       <NativeTabs.Trigger name="(deals)">
         <NativeTabs.Trigger.Label>핫딜</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'tag', selected: 'tag.fill' }} md="sell" />

@@ -42,7 +42,7 @@ export function TextTabs<T extends string>({ tabs, value, onChange }: Props<T>) 
             <Text variant="heading" color={tab.value === value ? 'text' : 'secondary'}>{tab.label}</Text>
           </Pressable>
         ))}
-        <Animated.View style={[styles.line, { backgroundColor: colors.text }, line]} />
+        <Animated.View style={[styles.line, { backgroundColor: colors.accent }, line]} />
       </ScrollView>
     </View>
   );

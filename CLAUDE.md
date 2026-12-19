@@ -50,6 +50,7 @@ cd worker && npx wrangler d1 execute dealpantry --remote --command \
 - 창고 변경은 `src/lib/store.ts`의 `commit()`만 거친다. 되돌리기와 동기화가 여기에 달려 있다.
 - D1 무료 한도(요청당 쿼리 50개, CPU 10ms)를 넘지 않게 한다.
 - 빨강(`deal`)은 "평소보다 쌈"에만 쓴다.
+- 강조색은 `colors.accent`(테마: 모노·블루·그린·퍼플·틸, `src/ui/theme.ts`)를 쓴다. 기본은 앱을 열 때마다 지난번과 다른 테마이고, 마이 → 설정에서 고정할 수 있다(SQLite `meta`의 `theme`, 시안은 localStorage). 테마에 빨강 계열을 넣지 않는다.
 - 담기는 즐겨찾기다. 담은 상품은 기기에만 저장한다(앱은 SQLite `meta`의 `saved`, 시안은 localStorage).
 - 판매처 이름은 `shared/mall.ts`에서 하나로 모은다. 필터 순서는 네이버쇼핑 · 쿠팡 · 토스쇼핑 다음 규모 순이고, 기본 정렬은 최신순이다.
 

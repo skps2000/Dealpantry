@@ -37,8 +37,8 @@ export function DealRow({ deal, rank }: { deal: RankedDeal; rank: number }) {
         style={({ pressed }) => [styles.link, { backgroundColor: pressed ? colors.fill : colors.background }]}>
         <View style={[styles.thumb, { backgroundColor: colors.fill }]}>
           <Text style={styles.emojiText}>{CATEGORY_EMOJI[deal.category]}</Text>
-          <View style={[styles.rank, { backgroundColor: rank <= 3 ? colors.text : colors.background, borderColor: rank <= 3 ? colors.text : colors.line }]}>
-            <Text style={styles.rankText} color={rank <= 3 ? 'onText' : 'secondary'} tabular>{rank}</Text>
+          <View style={[styles.rank, { backgroundColor: rank <= 3 ? colors.accent : colors.background, borderColor: rank <= 3 ? colors.accent : colors.line }]}>
+            <Text style={styles.rankText} color={rank <= 3 ? 'onAccent' : 'secondary'} tabular>{rank}</Text>
           </View>
         </View>
         <View style={styles.body}>

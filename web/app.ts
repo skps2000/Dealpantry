@@ -257,10 +257,43 @@ function savedFrom(key: string): Saved | null {
   return { key, url: product.url, title: product.title, item: match?.name ?? '추천', mall: mallName(product.mall), price: product.price, category: match?.category ?? null, at };
 }
 
+/** 앱과 같은 테마. auto는 열 때마다 지난번과 다른 색 */
+const THEMES = [['mono', '모노'], ['blue', '블루'], ['green', '그린'], ['purple', '퍼플'], ['teal', '틸']] as const;
+type ThemeId = (typeof THEMES)[number][0];
+const isTheme = (v: string | null): v is ThemeId => THEMES.some(([id]) => id === v);
+function store(key: string, value?: string) {
+  try {
+    if (value === undefined) return localStorage.getItem(key);
+    localStorage.setItem(key, value);
+  } catch (e) {
+    console.info('테마 설정 저장소 사용 불가', e);
+  }
+  return null;
+}
+let themeChoice: ThemeId | 'auto' = (() => { const v = store('dealpantry:theme'); return isTheme(v) ? v : 'auto'; })();
+let theme: ThemeId = themeChoice !== 'auto' ? themeChoice : (() => {
+  const last = store('dealpantry:theme:last');
+  const pool = THEMES.filter(([id]) => id !== last);
+  return pool[Math.floor(Math.random() * pool.length)][0];
+})();
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  store('dealpantry:theme:last', theme);
+}
+applyTheme();
+
+const dot = (id: ThemeId) => `<span class="dot" data-theme-dot="${id}"></span>`;
+function themeOptions() {
+  const option = (value: ThemeId | 'auto', title: string, sub: string, dots: string) =>
+    `<button type="button" class="theme" role="radio" aria-checked="${themeChoice === value}" data-theme="${value}"><span class="dots">${dots}</span><b>${title}${sub ? `<small>${sub}</small>` : ''}</b><span class="check" aria-hidden="true"></span></button>`;
+  return `<div class="themes" role="radiogroup" aria-label="테마">${option('auto', '매번 바꾸기', '열 때마다 다른 색으로 바뀌어요', THEMES.map(([id]) => dot(id)).join(''))}${THEMES.map(([id, name]) => option(id, `${name}로 고정`, '', dot(id))).join('')}</div>`;
+}
+
 function meScreen() {
   return `<h1 class="big">마이</h1>
     <div class="block"><span class="sub">담은 상품</span><span class="hero">${saved.length}개</span></div>
     <div class="block"><div class="row">계정</div><span style="color:var(--sub)">로그인 없이 쓰는 중이에요. 앱을 지우면 기록을 되찾을 수 없어요.</span><button type="button" class="btn" data-login style="margin-top:12px">Apple로 계속하기</button></div>
+    <div class="block"><div class="row">설정 · 테마</div><span style="color:var(--sub)">배지, 선택된 필터, 탭에 쓰는 색이에요. 지금은 ${THEMES.find(([id]) => id === theme)?.[1]}이에요. “평소보다 쌈”은 늘 빨간색이에요.</span>${themeOptions()}</div>
     <div class="block"><div class="row">핫딜 출처</div><span style="color:var(--sub)">실시간 핫딜은 뽐뿌가 공개한 RSS의 제목, 가격, 링크예요. 추천 상품은 딜팬트리가 직접 골라요.</span></div>`;
 }
 
@@ -302,7 +335,14 @@ $('#phone').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest('button');
   if (!button) return;
   const d = button.dataset;
-  if (d.tab) {
+  if (d.theme) {
+    const next = d.theme as ThemeId | 'auto';
+    themeChoice = next;
+    if (next !== 'auto') theme = next;
+    store('dealpantry:theme', next);
+    applyTheme();
+    render();
+  } else if (d.tab) {
     tab = d.tab as Tab;
     render();
     $('#screen').scrollTop = 0;

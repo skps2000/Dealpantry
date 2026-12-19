@@ -81,7 +81,7 @@ export default function DealsScreen() {
       data={deals}
       keyExtractor={(deal) => deal.id}
       contentInsetAdjustmentBehavior="automatic"
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.text} />}
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.accent} />}
       renderItem={({ item, index }) => <DealRow deal={item} rank={index + 1} />}
       ListEmptyComponent={empty}
       ListHeaderComponent={
