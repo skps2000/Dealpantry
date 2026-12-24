@@ -3,7 +3,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-nat
 
 import { CATEGORIES, CATEGORY_LABEL } from '../../../../shared/catalog';
 import { mallName, mallOrder } from '../../../../shared/mall';
-import type { Category } from '../../../../shared/types';
+import { SOURCE_NOTE, type Category } from '../../../../shared/types';
 import { DealRow } from '@/features/deals/deal-row';
 import { CATEGORY_EMOJI } from '@/features/deals/labels';
 import { MallFilter } from '@/features/deals/mall-filter';
@@ -124,7 +124,7 @@ export default function DealsScreen() {
       ListFooterComponent={
         deals.length > 0 ? (
           <Text variant="caption" color="secondary" style={styles.footer}>
-            출처: 뽐뿌 쇼핑 게시판의 공개 RSS. 제목, 가격, 링크만 가져오며 가격과 품절 여부는 링크에서 확인해 주세요. 역대 최저는 딜팬트리가 모은 기록 기준이며, 공산품은 같은 상품의 1개 가격, 신선식품은 같은 원산지·품목의 100g당 가격으로 비교해요.
+            출처: {SOURCE_NOTE}의 공개 RSS. 제목, 가격, 링크만 가져오며 가격과 품절 여부는 링크에서 확인해 주세요. 역대 최저는 딜팬트리가 모은 기록 기준이며, 공산품은 같은 상품의 1개 가격, 신선식품은 같은 원산지·품목의 100g당 가격으로 비교해요.
           </Text>
         ) : undefined
       }

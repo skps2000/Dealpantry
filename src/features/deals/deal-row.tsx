@@ -44,7 +44,7 @@ export function DealRow({ deal, rank }: { deal: RankedDeal; rank: number }) {
         <View style={styles.body}>
           <View style={styles.top}>
             <Badges item={deal.itemName} mall={mall} style={styles.badges} />
-            <Text variant="caption" color="secondary" style={styles.ago}>{ago}</Text>
+            <Text variant="caption" color="secondary" style={styles.ago}>{source} · {ago}</Text>
           </View>
           <Text numberOfLines={1}>{deal.product}</Text>
           <View style={styles.prices}>

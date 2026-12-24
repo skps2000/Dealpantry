@@ -2,6 +2,7 @@ import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 
+import { SOURCE_NOTE } from '../../../../shared/types';
 import { deleteAccount, linkApple, useAccount } from '@/features/account/account';
 import { openLink } from '@/features/deals/open-link';
 import { Icon } from '@/features/deals/parts';
@@ -88,7 +89,7 @@ export default function MeScreen() {
 
       <View style={[styles.block, styles.line, { borderColor: colors.line }]}>
         <Text variant="heading">핫딜 출처</Text>
-        <Text color="secondary">실시간 핫딜은 뽐뿌가 공개한 RSS의 제목, 가격, 링크예요. 추천 상품은 딜팬트리가 직접 골라요.</Text>
+        <Text color="secondary">실시간 핫딜은 {SOURCE_NOTE}이 공개한 RSS의 제목, 가격, 링크예요. 추천 상품은 딜팬트리가 직접 골라요.</Text>
       </View>
       <View style={[styles.links, styles.line, { borderColor: colors.line }]}>
         {LINKS.map((l) => (

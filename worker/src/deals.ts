@@ -1,3 +1,5 @@
+import { productWords } from '../../shared/compare';
+import { mallName } from '../../shared/mall';
 import { DEAL_TTL_MS, MIN_STATS_COUNT, type Basis, type Category, type Comparison, type DealSource, type DealsResponse, type PriceHistory, type Product, type RankedDeal, type ShippingKind, type UnknownReason } from '../../shared/types';
 
 interface DealRow {
@@ -28,6 +30,33 @@ function score(row: DealRow, comparison: Comparison | null, history: PriceHistor
   return ((reaction + 4) * value) / Math.pow(hours + 4, 0.6);
 }
 
+/**
+ * 같은 딜이 여러 게시판에 올라오면 먼저 올라온 글만 남긴다.
+ * 판매처·품목·가격이 같고 상품명 낱말이 절반 넘게 겹칠 때만 같은 딜로 본다. rows는 최신순이다
+ */
+function dropReposts(rows: DealRow[]): DealRow[] {
+  const board = (id: string) => id.slice(0, id.lastIndexOf('_'));
+  const groups = new Map<string, { row: DealRow; words: Set<string> }[]>();
+  const kept = new Set<DealRow>();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.price !== null) {
+      const key = `${mallName(row.mall)}|${row.item_key}|${row.price}`;
+      const group = groups.get(key) ?? [];
+      const words = new Set(productWords(row.product));
+      const same = group.some((other) => {
+        if (board(other.row.id) === board(row.id)) return other.row.product === row.product;
+        const shared = [...words].filter((word) => other.words.has(word)).length;
+        return shared > 0 && shared * 2 > Math.min(words.size, other.words.size);
+      });
+      if (same) continue;
+      groups.set(key, [...group, { row, words }]);
+    }
+    kept.add(row);
+  }
+  return rows.filter((row) => kept.has(row));
+}
+
 export async function listDeals(db: D1Database): Promise<DealsResponse> {
   const now = Date.now();
   const [deals, meta, products] = await db.batch([
@@ -44,7 +73,7 @@ export async function listDeals(db: D1Database): Promise<DealsResponse> {
        WHERE active = 1 ORDER BY sort, id DESC LIMIT 60`,
     ),
   ]);
-  const ranked = (deals.results as DealRow[]).map((row): RankedDeal => {
+  const ranked = dropReposts(deals.results as DealRow[]).map((row): RankedDeal => {
     const comparison = toComparison(row);
     const history = toHistory(row);
     return {

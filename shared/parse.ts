@@ -50,6 +50,9 @@ export function parseQuantity(text: string): QuantityResult {
   if (/증정|사은품|\+\s*[가-힣a-z ]*\d+(?:\.\d+)?\s*(?:kg|g|ml|l)\b/i.test(source)) return none('bundle');
   if (/\d\s*(?:kg|g|ml|l)\s*[/,~]\s*\d+(?:\.\d+)?\s*(?:kg|g|ml|l)/i.test(source) || /\d\s*~\s*\d+\s*(?:kg|g|ml|l|구|개)/i.test(source)) return none('options');
 
+  // "5+5팩+1팩 추가"는 행사인지 구성인지 알 수 없다
+  if (new RegExp(`\\d\\s*(?:${COUNT_UNIT})?\\s*\\+\\s*\\d+\\s*(?:${COUNT_UNIT})?\\s*\\+\\s*\\d`).test(source)) return none('bundle');
+
   // 1+1, 2+1 행사. "1+등급"은 숫자가 이어지지 않아 걸리지 않는다
   const promo = source.match(/(?<![\d.])([1-9])\s*\+\s*([1-9])(?!\s*(?:등급|\d|kg|g|ml|l))/i);
   const promoScale = promo ? (Number(promo[1]) + Number(promo[2])) / Number(promo[1]) : 1;
@@ -116,6 +119,9 @@ interface PriceBlock {
 function parsePrice(text: string): PriceBlock {
   const unknown: Shipping = { kind: 'unknown', fee: 0, label: '' };
   const blocks = [...text.matchAll(/\(([^()]*)\)/g)].filter((m) => /\d{1,3}(?:,\d{3})+|\d{3,}\s*원|\d+\s*만\s*원?/.test(m[1]) && !/[$€¥]|달러|jpy|usd|엔/i.test(m[1]));
+  // "곱도리탕 2팩(14,732원), 마라탕 2팩(14,453원)"처럼 상품마다 가격이 따로 있으면 어느 것이 이 상품 값인지 알 수 없다
+  const priced = blocks.filter((m) => /^\s*(?:\d{1,3}(?:,\d{3})+|\d{4,})\s*원?\s*(?:\/.*)?$/.test(m[1]));
+  if (priced.length > 1) return { price: null, isRange: false, shipping: unknown, rest: text };
   const block = blocks.at(-1);
   const source = block ? block[1] : text;
   const price = source.match(/(\d{1,3}(?:,\d{3})+|\d{3,})\s*원?\s*(~|부터)?/);
