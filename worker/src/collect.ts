@@ -25,8 +25,6 @@ interface Feed {
   link: (link: string) => { id: string; url: string } | null;
   /** 게시판마다 다른 제목 형식을 "[판매처] 상품 (가격/배송)"으로 맞춘다 */
   title?: (title: string) => string;
-  /** 이 분류의 글만 쓴다 */
-  category?: string;
   /** 광고와 쿠폰 안내가 섞인 게시판은 가격이 적힌 글만 쓴다 */
   pricedOnly?: boolean;
 }
@@ -49,6 +47,7 @@ const ppomppu = (board: string, name: string, rest: Partial<Feed> = {}): Feed =>
  * - 알구몬: robots.txt는 열려 있지만 봇 접속에 "접근 차단됨" 403을 준다. 문의처는 team@algumon.com
  * - 퀘이사존, 아카라이브, zod: 봇 접속에 403. 딜바다: RSS를 막아 두었다
  * - 어미새: Cloudflare Worker에서 보낸 요청에 403을 준다
+ * - 루리웹: 다른 곳에서는 바로 열리지만 Cloudflare Worker에서 보낸 요청에는 응답하지 않는다 (15초 시간 초과)
  * 봇 이름을 속이거나 다른 곳을 거쳐 우회하지 않는다. 허용을 받으면 여기에 넣는다.
  */
 const FEEDS: Feed[] = [
@@ -58,17 +57,6 @@ const FEEDS: Feed[] = [
     // 앞 괄호가 판매처가 아니라 [코인], [원두 11종] 같은 말머리다
     title: (title) => `[알리익스프레스] ${title.replace(/^\s*\[\s*(?:코인|특가)[^\]]*\]/, '').replace(/^\s*\[([^\]]*)\]/, '$1 ')}`,
   }),
-  {
-    name: '루리웹 유저 핫딜',
-    source: 'ruliweb',
-    url: 'https://bbs.ruliweb.com/market/board/1020/rss',
-    link: (link) => {
-      const no = link.match(/\/market\/board\/1020\/read\/(\d+)/)?.[1];
-      return no ? { id: `ruliweb_${no}`, url: `https://bbs.ruliweb.com/market/board/1020/read/${no}` } : null;
-    },
-    category: '음식',
-    pricedOnly: true,
-  },
 ];
 
 /** 어미새가 Worker 요청을 허용하면 FEEDS에 넣는다 */
@@ -91,9 +79,8 @@ function readFeed(xml: string, feed: Feed): FeedItem[] {
     const link = feed.link(String(item.link ?? '').trim());
     const postedAt = Date.parse(String(item.pubDate ?? ''));
     if (!link || !item.title || Number.isNaN(postedAt)) return [];
-    if (feed.category && String(item.category ?? '').trim() !== feed.category) return [];
     const title = String(item.title);
-    // 뽐뿌의 [댓글|조회|추천|반대]. 다른 RSS에는 없다
+    // 뽐뿌의 [댓글|조회|추천|반대]. 어미새 RSS에는 없다
     const [comments = 0, views = 0] = String(item.hits ?? '').match(/\d+/g)?.map(Number) ?? [];
     return [{ ...link, source: feed.source, title: feed.title?.(title) ?? title, postedAt: Math.min(postedAt, Date.now()), views, comments, pricedOnly: feed.pricedOnly ?? false }];
   });
