@@ -26,10 +26,10 @@ export interface Shipping {
 export type UnknownReason = 'price-range' | 'bundle' | 'options' | 'no-quantity' | 'no-price';
 
 /** 핫딜을 가져온 커뮤니티 */
-export type DealSource = 'ppomppu' | 'eomisae';
-export const SOURCE_LABEL: Record<DealSource, string> = { ppomppu: '뽐뿌', eomisae: '어미새' };
-/** 화면에 적는 수집 출처. worker/src/collect.ts의 FEEDS와 맞춘다 */
-export const SOURCE_NOTE = '뽐뿌의 뽐뿌게시판·쇼핑뽐뿌·알리뽐뿌';
+export type DealSource = 'ppomppu' | 'eomisae' | 'fmkorea';
+export const SOURCE_LABEL: Record<DealSource, string> = { ppomppu: '뽐뿌', eomisae: '어미새', fmkorea: '펨코' };
+/** 화면에 적는 수집 출처. worker/src/collect.ts의 FEEDS, apify.ts의 SOURCES와 맞춘다 */
+export const SOURCE_NOTE = '뽐뿌(뽐뿌게시판·쇼핑뽐뿌·알리뽐뿌)와 어미새';
 
 export interface Deal {
   id: string;

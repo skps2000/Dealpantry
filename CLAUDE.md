@@ -8,7 +8,7 @@
 
 - `src/app/` expo-router 화면 · `src/features/` 기능 · `src/ui/` 토큰과 공용 컴포넌트 · `src/lib/` 저장소, 동기화, Firebase
 - `shared/` 앱과 Worker가 함께 쓰는 타입, 품목 사전(`catalog.ts`), 제목 파서(`parse.ts`). 플랫폼 API를 쓰지 않는다
-- `worker/` Cloudflare Worker + D1. 15분마다 뽐뿌 3개 게시판 RSS 수집, 딜 API, 창고 동기화
+- `worker/` Cloudflare Worker + D1. 5분마다 뽐뿌 3개 게시판 RSS를 한 곳씩 돌아가며 수집(게시판마다 15분), Apify actor 결과 읽기(15분마다), 딜 API, 창고 동기화
 - Firebase는 로그인(익명 → Apple 연결)에만 쓴다. DB는 D1이다
 
 ## 명령어
@@ -18,7 +18,7 @@ npm run typecheck && npm run lint && npx expo-doctor   # 앱
 npm run typecheck --prefix worker                      # Worker
 npm run db:local --prefix worker                       # 로컬 D1 마이그레이션
 npm run dev --prefix worker                            # http://127.0.0.1:8787
-curl http://127.0.0.1:8787/cdn-cgi/handler/scheduled   # 수집기 수동 실행
+curl http://127.0.0.1:8787/cdn-cgi/handler/scheduled   # 수집기 수동 실행 (지금 차례인 게시판 하나)
 firebase emulators:start --only auth --project demo-dealpantry   # Java 21 필요
 npm run ios                                            # 개발 빌드 (Expo Go 불가)
 ```
@@ -46,10 +46,11 @@ cd worker && npx wrangler d1 execute dealpantry --remote --command \
 - React Native Firebase 27은 dynamic frameworks만 지원한다 (`useFrameworks: 'dynamic'`).
 - 단위가격을 추정하지 않는다. 파서를 고치면 실제 RSS 제목으로 결과를 대조한다.
 - 가격 비교(`shared/compare.ts`): 공산품은 같은 상품명·한 개 용량끼리 1개 가격으로, 신선식품은 품목·원산지가 같은 것끼리 100g당 가격으로 맞댄다. 원산지가 없으면 "원산지 미표기"끼리만 비교하고, 여러 원산지·여러 종 세트는 비교하지 않는다. 고기는 부위, 생선·해산물·귤은 종류, 양념 여부까지 같아야 비교한다.
-- 출처는 robots.txt가 허용하고 봇을 막지 않는 공개 RSS만 쓴다. 펨코(robots.txt 차단), 알구몬·퀘이사존·아카라이브·zod(봇 접속 403), 딜바다(RSS 금지), 어미새(Worker 요청에 403), 루리웹(Worker 요청에 무응답)은 쓰지 않는다 (2026-12-24 확인). 봇 이름을 속여 우회하지 않는다.
+- Worker가 직접 읽는 출처는 robots.txt가 허용하고 봇을 막지 않는 공개 RSS만 쓴다. 펨코(robots.txt 차단), 알구몬·퀘이사존·아카라이브·zod(봇 접속 403), 딜바다(RSS 금지), 어미새(Worker 요청에 403), 루리웹(Worker 요청에 무응답)은 쓰지 않는다 (2026-12-24 확인). 봇 이름을 속여 우회하지 않는다.
+- 어미새(`/rt`)와 펨코는 직접 만든 Apify actor `skcho/korea-hotdeal-collector`의 결과로 받는다(`worker/src/apify.ts`, 2026-12-26 결정). 마지막으로 성공한 실행만 읽고, 실행과 예약은 Apify에서 한다. 읽기 토큰은 `cd worker && npx wrangler secret put APIFY_TOKEN`으로 넣으며 없으면 건너뛴다. actor의 출력 필드를 바꾸면 `ActorDeal`도 고친다.
 - 출처를 바꾸면 `worker/src/collect.ts`의 `FEEDS`, `shared/types.ts`의 `SOURCE_LABEL`·`SOURCE_NOTE`, `web/support/`를 함께 고친다. 같은 딜이 여러 게시판에 있으면 먼저 올라온 글만 보여준다(`worker/src/deals.ts`).
 - 창고 변경은 `src/lib/store.ts`의 `commit()`만 거친다. 되돌리기와 동기화가 여기에 달려 있다.
-- D1 무료 한도(요청당 쿼리 50개, CPU 10ms)를 넘지 않게 한다.
+- Worker 무료 한도(요청당 쿼리 50개, CPU 10ms)를 넘지 않게 한다. 수집기는 제목이 그대로인 글을 다시 해석하지 않는다(`meta`의 `seen:게시판`). 배포하면 최근 글을 새 파서로 다시 읽는다.
 - 빨강(`deal`)은 "평소보다 쌈"에만 쓴다.
 - 강조색은 `colors.accent`(테마: 모노·블루·그린·퍼플·틸, `src/ui/theme.ts`)를 쓴다. 기본은 앱을 열 때마다 지난번과 다른 테마이고, 마이 → 설정에서 고정할 수 있다(SQLite `meta`의 `theme`, 시안은 localStorage). 테마에 빨강 계열을 넣지 않는다.
 - 담기는 즐겨찾기다. 담은 상품은 기기에만 저장한다(앱은 SQLite `meta`의 `saved`, 시안은 localStorage).

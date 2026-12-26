@@ -6,7 +6,9 @@
   // 웹 시안. `npm run web`이 ../web에서 만든다
   "assets": { "directory": "./public" },
   "observability": { "enabled": true },
-  "triggers": { "crons": ["*/15 * * * *"] },
+  // 5분마다 한 게시판씩 모으고, 15분마다 Apify actor 결과를 읽는다 (src/collect.ts, src/apify.ts)
+  "triggers": { "crons": ["*/5 * * * *", "7-59/15 * * * *"] },
+  "version_metadata": { "binding": "VERSION" },
   // 로컬 개발(npm run dev)에서는 에뮬레이터용 demo-dealpantry로 덮어쓴다.
   "vars": { "FIREBASE_PROJECT_ID": "dealpantry" },
   "d1_databases": [

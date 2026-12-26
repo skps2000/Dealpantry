@@ -1,12 +1,11 @@
-import { XMLParser } from 'fast-xml-parser';
-
 import { comparisonOf, isFresh, parseOrigin } from '../../shared/compare';
-import { parseTitle, type ParsedTitle } from '../../shared/parse';
+import { decodeEntities, parseTitle, type ParsedTitle } from '../../shared/parse';
 import type { DealSource } from '../../shared/types';
+import { fetchActorDeals } from './apify';
 
 const HISTORY_MS = 180 * 24 * 60 * 60 * 1000;
 
-interface FeedItem {
+export interface FeedItem {
   id: string;
   source: DealSource;
   title: string;
@@ -15,9 +14,13 @@ interface FeedItem {
   views: number;
   comments: number;
   pricedOnly: boolean;
+  /** 목록에서 제목이 잘린 글. 뒤에 적힌 수량을 모르므로 가격을 비교하지 않는다 */
+  truncated?: boolean;
 }
 
 interface Feed {
+  /** meta에 읽은 글을 적어 둘 때 쓰는 이름 */
+  key: string;
   name: string;
   source: DealSource;
   url: string;
@@ -31,6 +34,7 @@ interface Feed {
 
 /** 뽐뿌는 게시판마다 글 번호가 따로라 id에 게시판을 넣는다 */
 const ppomppu = (board: string, name: string, rest: Partial<Feed> = {}): Feed => ({
+  key: board,
   name,
   source: 'ppomppu',
   url: `https://www.ppomppu.co.kr/rss.php?id=${board}`,
@@ -62,6 +66,7 @@ const FEEDS: Feed[] = [
 /** 어미새가 Worker 요청을 허용하면 FEEDS에 넣는다 */
 export const EOMISAE_FEED: Feed = {
   // 사이트 전체 RSS에서 핫딜 게시판(기타정보, /rt/) 글만 쓴다. 결제인증 리뷰는 같은 딜을 다시 올린 글이다
+  key: 'eomisae',
   name: '어미새',
   source: 'eomisae',
   url: 'https://eomisae.co.kr/rss',
@@ -71,19 +76,29 @@ export const EOMISAE_FEED: Feed = {
   },
 };
 
+/** <name>값</name>에서 값을 꺼낸다. XML 라이브러리는 실행할 때마다 CPU 한도(10ms)의 상당 부분을 쓴다 */
+function tag(xml: string, name: string): string {
+  const start = xml.indexOf(`<${name}>`);
+  const end = xml.indexOf(`</${name}>`, start);
+  if (start < 0 || end < 0) return '';
+  const value = xml.slice(start + name.length + 2, end).trim();
+  return value.startsWith('<![CDATA[') ? value.slice(9, -3).trim() : decodeEntities(value);
+}
+
 function readFeed(xml: string, feed: Feed): FeedItem[] {
-  const root = new XMLParser({ parseTagValue: false, isArray: (name) => name === 'item' }).parse(xml);
-  const items: unknown = root?.rss?.channel?.item;
-  if (!Array.isArray(items)) throw new Error(`${feed.name} RSS 형식이 바뀌었습니다: item이 없습니다`);
-  return items.flatMap((item: Record<string, unknown>) => {
-    const link = feed.link(String(item.link ?? '').trim());
-    const postedAt = Date.parse(String(item.pubDate ?? ''));
-    if (!link || !item.title || Number.isNaN(postedAt)) return [];
-    const title = String(item.title);
+  const items = xml.split('<item>').slice(1);
+  if (items.length === 0) throw new Error(`${feed.name} RSS 형식이 바뀌었습니다: item이 없습니다`);
+  const read = items.flatMap((item) => {
+    const link = feed.link(tag(item, 'link'));
+    const postedAt = Date.parse(tag(item, 'pubDate'));
+    const title = tag(item, 'title');
+    if (!link || !title || Number.isNaN(postedAt)) return [];
     // 뽐뿌의 [댓글|조회|추천|반대]. 어미새 RSS에는 없다
-    const [comments = 0, views = 0] = String(item.hits ?? '').match(/\d+/g)?.map(Number) ?? [];
+    const [comments = 0, views = 0] = tag(item, 'hits').match(/\d+/g)?.map(Number) ?? [];
     return [{ ...link, source: feed.source, title: feed.title?.(title) ?? title, postedAt: Math.min(postedAt, Date.now()), views, comments, pricedOnly: feed.pricedOnly ?? false }];
   });
+  if (read.length === 0) throw new Error(`${feed.name} RSS 형식이 바뀌었습니다: 읽을 수 있는 글이 없습니다`);
+  return read;
 }
 
 async function fetchFeed(feed: Feed): Promise<FeedItem[]> {
@@ -165,32 +180,60 @@ async function refreshHistory(db: D1Database, keys: string[]) {
     .run();
 }
 
-export async function collect(db: D1Database): Promise<{ seen: number; food: number; feeds: string }> {
-  // 한 곳이 실패해도 나머지는 모은다
-  const settled = await Promise.allSettled(FEEDS.map(fetchFeed));
-  const items = settled.flatMap((result, i) => {
-    if (result.status === 'fulfilled') return result.value;
-    console.error('RSS 수집 실패', FEEDS[i].name, result.reason);
-    return [];
-  });
-  if (settled.every((result) => result.status === 'rejected')) throw new Error('모든 RSS 수집에 실패했습니다');
-  const foods = items.flatMap((item) => {
-    const parsed = parseTitle(item.title);
-    return parsed && !(item.pricedOnly && parsed.price === null) ? [{ item, parsed }] : [];
-  });
+/** 지난번에 읽은 글. 배포하면 파서가 바뀌었을 수 있어 version이 다르면 처음부터 다시 읽는다 */
+interface Seen {
+  version: string;
+  titles: Record<string, string>;
+}
 
-  // 파서가 나아져 식품이 아닌 것으로 바뀐 글은 지운다
-  const rows = foods.map(toRow);
+const FEED_MS = 5 * 60 * 1000;
+
+/** 제목이 그대로인 글은 다시 해석하지 않고 조회수와 댓글 수만 고친다. 무료 CPU 한도(실행당 10ms) 때문이다 */
+async function save(db: D1Database, key: string, items: FeedItem[], version: string) {
+  const seenKey = `seen:${key}`;
+  const stored = await db.prepare('SELECT value FROM meta WHERE key = ?').bind(seenKey).first<string>('value');
+  const seen: Seen | null = stored ? JSON.parse(stored) : null;
+  const known = seen?.version === version ? seen.titles : {};
+  const fresh = items.filter((item) => known[item.id] !== item.title);
+
+  const rows = fresh.flatMap((item) => {
+    const parsed = parseTitle(item.title);
+    if (!parsed || (item.pricedOnly && parsed.price === null)) return [];
+    return [toRow({ item, parsed: item.truncated ? { ...parsed, quantity: null, unitPrice: null, unknownReason: parsed.unknownReason ?? 'no-quantity' } : parsed })];
+  });
+  // 제목이나 파서가 바뀌어 식품이 아니게 된 글은 지운다
   const foodIds = new Set(rows.map((row) => row.id));
-  const rejected = items.filter((item) => !foodIds.has(item.id)).map((item) => item.id);
+  const rejected = fresh.filter((item) => !foodIds.has(item.id)).map((item) => item.id);
 
   await db.batch([
-    db.prepare('DELETE FROM deals WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(rejected)),
-    upsertDeals(db, rows),
-    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('collected_at', ?)").bind(String(Date.now())),
+    db
+      .prepare(
+        `UPDATE deals SET views = n.value->>1, comments = n.value->>2 FROM json_each(?) AS n
+         WHERE deals.id = n.value->>0`,
+      )
+      .bind(JSON.stringify(items.map((item) => [item.id, item.views, item.comments]))),
+    ...(rejected.length > 0 ? [db.prepare('DELETE FROM deals WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(rejected))] : []),
+    ...(rows.length > 0 ? [upsertDeals(db, rows)] : []),
   ]);
-
   await refreshHistory(db, [...new Set(rows.flatMap((row) => (row.compare_key === null ? [] : [String(row.compare_key)])))]);
-  const feeds = settled.map((result, i) => `${FEEDS[i].name} ${result.status === 'fulfilled' ? result.value.length : '실패'}`).join(', ');
-  return { seen: items.length, food: foods.length, feeds };
+
+  // 가격 기록까지 끝난 뒤에 적는다. 중간에 실패하면 다음 차례에 다시 읽는다
+  const next: Seen = { version, titles: Object.fromEntries(items.map((item) => [item.id, item.title])) };
+  await db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').bind(seenKey, JSON.stringify(next)).run();
+  return { seen: items.length, fresh: fresh.length, food: rows.length };
+}
+
+/** 5분마다 한 게시판씩 돌아가며 모은다. 게시판마다 15분에 한 번이다 */
+export async function collect(db: D1Database, time: number, version: string) {
+  const feed = FEEDS[Math.floor(time / FEED_MS) % FEEDS.length];
+  const result = await save(db, feed.key, await fetchFeed(feed), version);
+  await db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('collected_at', ?)").bind(String(Date.now())).run();
+  return { feed: feed.name, ...result };
+}
+
+/** Apify actor가 마지막으로 성공한 결과를 가져온다. 결과가 그대로면 새로 해석하는 글이 없다 */
+export async function collectActor(db: D1Database, token: string, version: string) {
+  const items = await fetchActorDeals(token);
+  if (items.length === 0) return { feed: 'Apify', seen: 0, fresh: 0, food: 0 };
+  return { feed: 'Apify', ...(await save(db, 'apify', items, version)) };
 }

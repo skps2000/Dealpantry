@@ -11,7 +11,6 @@
     "web": "rm -rf public && mkdir public && cp ../web/index.html ../web/app.css ../web/legal.css ../web/icon.png public/ && cp -R ../web/privacy ../web/support public/ && esbuild ../web/app.ts --bundle --minify --target=es2022 --outfile=public/app.js && v=$(date +%s) && sed -i '' -e \"s#/app.css#/app.css?v=$v#\" -e \"s#/app.js#/app.js?v=$v#\" public/index.html"
   },
   "dependencies": {
-    "fast-xml-parser": "^5.12.1",
     "jose": "^6.3.1"
   },
   "devDependencies": {

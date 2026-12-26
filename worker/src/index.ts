@@ -1,7 +1,17 @@
 import { authenticate } from './auth';
-import { collect } from './collect';
+import { collect, collectActor } from './collect';
 import { listDeals } from './deals';
 import { parseSyncRequest, sync } from './sync';
+
+declare global {
+  interface Env {
+    /** Apify 읽기용 토큰. `wrangler secret put APIFY_TOKEN`으로 넣는다. 없으면 actor 결과를 쓰지 않는다 */
+    APIFY_TOKEN?: string;
+  }
+}
+
+/** wrangler.jsonc의 두 번째 크론과 같아야 한다 */
+const ACTOR_CRON = '7-59/15 * * * *';
 
 const MAX_BODY = 512 * 1024;
 
@@ -51,9 +61,14 @@ export default {
       return error(500, 'internal');
     }
   },
-  async scheduled(_controller, env) {
+  async scheduled(controller, env) {
     // 실패하면 예외를 그대로 던져 Cloudflare 크론 기록에 실패로 남긴다
-    const result = await collect(env.DB);
+    if (controller.cron === ACTOR_CRON) {
+      if (!env.APIFY_TOKEN) return;
+      console.log('수집 완료', await collectActor(env.DB, env.APIFY_TOKEN, env.VERSION.id));
+      return;
+    }
+    const result = await collect(env.DB, controller.scheduledTime, env.VERSION.id);
     console.log('수집 완료', result);
   },
 } satisfies ExportedHandler<Env>;

@@ -89,7 +89,7 @@ export default function MeScreen() {
 
       <View style={[styles.block, styles.line, { borderColor: colors.line }]}>
         <Text variant="heading">핫딜 출처</Text>
-        <Text color="secondary">실시간 핫딜은 {SOURCE_NOTE}가 공개한 RSS의 제목, 가격, 링크예요. 추천 상품은 딜팬트리가 직접 골라요.</Text>
+        <Text color="secondary">실시간 핫딜은 {SOURCE_NOTE}에 올라온 공개 글의 제목, 가격, 링크예요. 추천 상품은 딜팬트리가 직접 골라요.</Text>
       </View>
       <View style={[styles.links, styles.line, { borderColor: colors.line }]}>
         {LINKS.map((l) => (

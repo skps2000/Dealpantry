@@ -180,7 +180,7 @@ function dealsScreen() {
         : empty(`${category === 'all' ? '지금은' : CATEGORY_LABEL[category]} 핫딜이 없어요`, '최근 48시간 안에 올라온 것만 보여드려요.')
       : `<div class="sorts">${([['recent', '최신순'], ['popular', '인기순']] as const).map(([key, label]) => `<button type="button" aria-pressed="${sort === key}" data-sort="${key}">${label}</button>`).join('')}</div>
          <ol>${visible.map((deal, index) => dealRow(deal, index)).join('')}</ol>
-         <p class="sub foot">${icon('link')} 출처: ${SOURCE_NOTE}의 공개 RSS. 제목, 가격, 링크만 가져오며 가격과 품절 여부는 링크에서 확인해 주세요. 역대 최저는 딜팬트리가 모은 기록 기준이며, 공산품은 같은 상품의 1개 가격, 신선식품은 같은 원산지·품목의 100g당 가격으로 비교해요.</p>`;
+         <p class="sub foot">${icon('link')} 출처: ${SOURCE_NOTE}의 공개 글. 제목, 가격, 링크만 가져오며 가격과 품절 여부는 링크에서 확인해 주세요. 역대 최저는 딜팬트리가 모은 기록 기준이며, 공산품은 같은 상품의 1개 가격, 신선식품은 같은 원산지·품목의 100g당 가격으로 비교해요.</p>`;
   return `<h1 class="big">딜팬트리</h1>
     ${data ? todayCards(data.deals) : ''}
     ${data && data.deals.some((d) => Date.now() - d.postedAt < DAY) ? '<div class="band"></div>' : ''}
@@ -294,7 +294,7 @@ function meScreen() {
     <div class="block"><span class="sub">담은 상품</span><span class="hero">${saved.length}개</span></div>
     <div class="block"><div class="row">계정</div><span style="color:var(--sub)">로그인 없이 쓰는 중이에요. 앱을 지우면 기록을 되찾을 수 없어요.</span><button type="button" class="btn" data-login style="margin-top:12px">Apple로 계속하기</button></div>
     <div class="block"><div class="row">설정 · 테마</div><span style="color:var(--sub)">배지, 선택된 필터, 탭에 쓰는 색이에요. 지금은 ${THEMES.find(([id]) => id === theme)?.[1]}이에요. “평소보다 쌈”은 늘 빨간색이에요.</span>${themeOptions()}</div>
-    <div class="block"><div class="row">핫딜 출처</div><span style="color:var(--sub)">실시간 핫딜은 ${SOURCE_NOTE}가 공개한 RSS의 제목, 가격, 링크예요. 추천 상품은 딜팬트리가 직접 골라요.</span></div>`;
+    <div class="block"><div class="row">핫딜 출처</div><span style="color:var(--sub)">실시간 핫딜은 ${SOURCE_NOTE}에 올라온 공개 글의 제목, 가격, 링크예요. 추천 상품은 딜팬트리가 직접 골라요.</span></div>`;
 }
 
 const ICONS: Record<Tab, [string, string]> = {
