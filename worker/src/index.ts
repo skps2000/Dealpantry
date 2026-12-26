@@ -1,6 +1,6 @@
 import { authenticate } from './auth';
 import { collect, collectActor } from './collect';
-import { listDeals } from './deals';
+import { latest, listDeals } from './deals';
 import { parseSyncRequest, sync } from './sync';
 
 declare global {
@@ -24,6 +24,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   switch (`${request.method} ${url.pathname}`) {
     case 'GET /v1/deals':
       return json(await listDeals(env.DB), 200, { 'cache-control': 'public, max-age=60' });
+
+    // 앱이 켜져 있는 동안 1분마다 부른다. 목록 전체를 읽지 않는다
+    case 'GET /v1/deals/latest':
+      return json(await latest(env.DB));
 
     case 'POST /v1/sync': {
       const uid = await authenticate(request, env.FIREBASE_PROJECT_ID);

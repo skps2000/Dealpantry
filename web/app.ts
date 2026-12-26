@@ -1,8 +1,9 @@
 // 앱 화면을 옮긴 웹 시안. 분류와 가격 비교는 앱 코드를 그대로 쓴다
 import { isFresh, MIXED_ORIGIN } from '../shared/compare';
+import { momentumText, NEW_MS, pricePosition, trendPoints } from '../shared/insight';
 import { mallName, mallOrder } from '../shared/mall';
 import { CATEGORIES, CATEGORY_LABEL, matchItem } from '../shared/catalog';
-import { MIN_STATS_COUNT, type Basis, type Category, type Comparison, SOURCE_LABEL, SOURCE_NOTE, type DealsResponse, type RankedDeal } from '../shared/types';
+import { MIN_STATS_COUNT, type Basis, type Category, type Comparison, SOURCE_LABEL, SOURCE_NOTE, type DealsResponse, type LatestResponse, type RankedDeal } from '../shared/types';
 import { agoText, DAY, shippingText, won } from '../src/lib/format';
 
 type Tab = 'deals' | 'saved' | 'me';
@@ -22,6 +23,13 @@ const EXAMPLES = [
 
 let tab: Tab = 'deals';
 let data: DealsResponse | null = null;
+/** 보는 중에 새 딜이 들어온 목록. 누르면 data가 된다 */
+let pending: DealsResponse | null = null;
+/** 방금 넣은 딜. 한 번만 강조한다 */
+let arrived = new Set<string>();
+const POLL_MS = 60 * 1000;
+/** 게시판마다 15분에 한 번 모은다. 이보다 오래 멈췄으면 살아 있는 표시를 하지 않는다 */
+const LIVE_MS = 20 * 60 * 1000;
 let failed = false;
 let category: Category | 'all' = 'all';
 let sort: 'popular' | 'recent' = 'recent';
@@ -64,6 +72,8 @@ const PATHS = {
   flame: 'M12 21c3.9 0 6.5-2.6 6.5-6.2 0-3.4-2.4-5.4-3.6-8.3-.4 1.9-1.4 3-2.6 3.6C12.6 7 11.4 4.6 9 3c.3 3.4-3.5 5.6-3.5 11.8C5.5 18.4 8.1 21 12 21Z',
   star: 'm12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z',
   plus: 'M12 5v14M5 12h14',
+  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6Z',
+  arrow: 'M12 20V4M5 11l7-7 7 7',
   bookmark: 'M6.5 3.5h11v17l-5.5-4-5.5 4z',
 } as const;
 const icon = (name: keyof typeof PATHS, label = '') =>
@@ -128,18 +138,38 @@ function chips(deal: RankedDeal, percent: number | null) {
   return out;
 }
 
-/** 3줄 압축 행의 첫 줄: 배지와 시간 */
-const topLine = (item: string, where: string, time: string) => `<span class="top">${badges(item, where)}<span class="sub ago">${time}</span></span>`;
+/** 지난 최저가와 최고가 사이의 지금 위치, 그리고 기록이 사흘치 이상이면 날짜별 최저가 추이 */
+function priceTrend(deal: RankedDeal) {
+  const position = pricePosition(deal);
+  if (!position) return '';
+  const points = trendPoints(deal, 48, 16);
+  const last = points?.[points.length - 1];
+  return `<span class="trend"><span class="sr">지난 가격</span><span>최저 ${won(position.low)}</span>
+    <span class="track" aria-hidden="true"><i style="left:${position.median * 100}%"></i><b style="left:${position.now * 100}%"></b></span><span>최고 ${won(position.high)}</span>
+    ${points && last ? `<svg viewBox="-3 -3 54 22" aria-hidden="true"><polyline points="${points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/><circle cx="${last.x}" cy="${last.y}" r="2.5"/></svg>` : ''}</span>`;
+}
+
+/** 실제로 잰 사이에 늘어난 조회·댓글 수 */
+function momentum(deal: RankedDeal) {
+  const text = momentumText(deal.momentum);
+  return text ? `<span class="chip move">${icon('eye')}${text}</span>` : '';
+}
+
+/** 시간이 흐르면 글자만 고칠 수 있게 시각을 함께 둔다 */
+const ago = (at: number, suffix = '') => `<span data-ago="${at}" data-suffix="${suffix}">${agoText(at)}${suffix}</span>`;
+
+/** 압축 행의 첫 줄: 배지와 시간 */
+const topLine = (item: string, where: string, time: string, isNew = false) => `<span class="top">${badges(item, where)}${isNew ? '<span class="new">NEW</span>' : ''}<span class="sub ago">${time}</span></span>`;
 
 function dealRow(deal: RankedDeal, index: number) {
   const percent = saving(deal);
   const unit = deal.comparison ? compareText(deal.comparison) : '';
   // 무료배송과 "별도 확인"은 줄을 늘릴 만한 정보가 아니라 행에서 뺀다
   const ship = deal.shipping.kind === 'fee' || deal.shipping.kind === 'conditional' ? `<span class="sub">${esc(shippingText(deal.shipping))}</span>` : '';
-  return `<li class="deal"><a href="${safeUrl(deal.url)}" target="_blank" rel="noopener noreferrer">
+  return `<li class="deal${arrived.has(deal.id) ? ' arrived' : ''}"><a href="${safeUrl(deal.url)}" target="_blank" rel="noopener noreferrer">
     <span class="emoji" aria-hidden="true">${CATEGORY_EMOJI[deal.category]}<span class="rank">${index + 1}</span></span><span class="body">
-    ${topLine(deal.itemName, mallName(deal.mall), `${SOURCE_LABEL[deal.source] ?? '커뮤니티'} · ${agoText(deal.postedAt)}`)}<span class="one">${esc(deal.product)}</span>
-    <span class="prices">${deal.price === null ? '<span class="sub">가격은 링크에서 확인</span>' : `<span class="price">${won(deal.price)}</span>`}${unit && `<span class="sub">${unit}</span>`}${chips(deal, percent)}${ship}</span>
+    ${topLine(deal.itemName, mallName(deal.mall), `${SOURCE_LABEL[deal.source] ?? '커뮤니티'} · ${ago(deal.postedAt)}`, Date.now() - deal.postedAt < NEW_MS)}<span class="one">${esc(deal.product)}</span>
+    <span class="prices">${deal.price === null ? '<span class="sub">가격은 링크에서 확인</span>' : `<span class="price">${won(deal.price)}</span>`}${unit && `<span class="sub">${unit}</span>`}${chips(deal, percent)}${ship}${momentum(deal)}</span>${priceTrend(deal)}
     <span class="sr">${index + 1}번, ${esc(shippingText(deal.shipping))}</span></span></a>
     ${saveButton(`d:${deal.id}`, deal.product, true)}</li>`;
 }
@@ -153,8 +183,8 @@ function todayCards(deals: RankedDeal[]) {
       <span class="pick-top"><span class="emoji big" aria-hidden="true">${CATEGORY_EMOJI[d.category]}</span><span class="label">${i + 1}위 · ${CATEGORY_LABEL[d.category]}</span></span>
       ${badges(d.itemName, mallName(d.mall))}<span class="clamp">${esc(d.product)}</span>
       <span class="prices"><span class="price">${won(d.price ?? 0)}</span>${d.comparison ? `<span class="sub">${compareText(d.comparison)}</span>` : ''}</span>
-      ${history(d)}
-      <span class="meta sub">${source(d)}<span>${icon('clock')}${agoText(d.postedAt)}</span></span></a>`).join('')}</div>`;
+      ${history(d)}${priceTrend(d)}${momentum(d)}
+      <span class="meta sub">${source(d)}<span>${icon('clock')}${ago(d.postedAt)}</span></span></a>`).join('')}</div>`;
 }
 
 const tabList = (name: string, options: [string, string][], value: string) =>
@@ -180,7 +210,7 @@ function dealsScreen() {
         : empty(`${category === 'all' ? '지금은' : CATEGORY_LABEL[category]} 핫딜이 없어요`, '최근 48시간 안에 올라온 것만 보여드려요.')
       : `<div class="sorts">${([['recent', '최신순'], ['popular', '인기순']] as const).map(([key, label]) => `<button type="button" aria-pressed="${sort === key}" data-sort="${key}">${label}</button>`).join('')}</div>
          <ol>${visible.map((deal, index) => dealRow(deal, index)).join('')}</ol>
-         <p class="sub foot">${icon('link')} 출처: ${SOURCE_NOTE}의 공개 글. 제목, 가격, 링크만 가져오며 가격과 품절 여부는 링크에서 확인해 주세요. 역대 최저는 딜팬트리가 모은 기록 기준이며, 공산품은 같은 상품의 1개 가격, 신선식품은 같은 원산지·품목의 100g당 가격으로 비교해요.</p>`;
+         <p class="sub foot">${icon('link')} 출처: ${SOURCE_NOTE}의 공개 글. 제목, 가격, 링크만 가져오며 가격과 품절 여부는 링크에서 확인해 주세요. 역대 최저는 딜팬트리가 모은 기록 기준이며, 공산품은 같은 상품의 1개 가격, 신선식품은 같은 원산지·품목의 100g당 가격으로 비교해요. 막대의 점은 지금 가격, 세로 눈금은 지난 가격의 중간값이고, 꺾은선은 날짜별 최저가예요.</p>`;
   return `<h1 class="big">딜팬트리</h1>
     ${data ? todayCards(data.deals) : ''}
     ${data && data.deals.some((d) => Date.now() - d.postedAt < DAY) ? '<div class="band"></div>' : ''}
@@ -191,7 +221,7 @@ function dealsScreen() {
       <div class="price">${p.price === null ? '가격 확인' : won(p.price)}</div><div class="sub">${icon('truck')}${esc(p.shipping ?? '')}</div></button>
       ${saveButton(`p:${p.product}`, p.title)}</div>`).join('')}</div>
     <div class="band"></div>
-    <div class="head"><h2>${icon('clock')}실시간 핫딜</h2>${data?.collectedAt ? `<span class="sub">${agoText(data.collectedAt)} 갱신</span>` : ''}</div>
+    <div class="head"><h2>${icon('clock')}실시간 핫딜</h2>${data?.collectedAt ? `<span class="sub note">${Date.now() - data.collectedAt < LIVE_MS ? '<i class="live" aria-hidden="true"></i>' : ''}${ago(data.collectedAt, ' 갱신')}</span>` : ''}</div>
     ${tabList('category', [['all', '전체'], ...CATEGORIES.map((c): [string, string] => [c, `${CATEGORY_EMOJI[c]} ${CATEGORY_LABEL[c]}`])], category)}
     ${data && data.deals.length ? mallFilter(data.deals) : ''}${list}`;
 }
@@ -305,12 +335,80 @@ const ICONS: Record<Tab, [string, string]> = {
 
 function render() {
   $('#tabs').innerHTML = (Object.keys(ICONS) as Tab[]).map((key) => `<button type="button" data-tab="${key}"${key === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true" style="--mid:${key === tab ? 'var(--bg)' : 'currentColor'}">${ICONS[key][1]}</svg>${ICONS[key][0]}</button>`).join('');
-  const scrolls = ['.cats', '.malls', '.grid'].map((s) => document.querySelector(s)?.scrollLeft ?? 0);
+  const rows = ['.cats', '.malls', '.grid', '.today'];
+  const focusable = () => [...document.querySelectorAll<HTMLElement>('#screen a, #screen button')];
+  const focused = focusable().indexOf(document.activeElement as HTMLElement);
+  const scrolls = rows.map((s) => document.querySelector(s)?.scrollLeft ?? 0);
   $('#screen').innerHTML = { deals: dealsScreen, saved: savedScreen, me: meScreen }[tab]();
-  ['.cats', '.malls', '.grid'].forEach((s, i) => {
+  rows.forEach((s, i) => {
     const row = document.querySelector(s);
     if (row) row.scrollLeft = scrolls[i];
   });
+  if (focused >= 0) focusable()[focused]?.focus({ preventScroll: true });
+  renderPill();
+}
+
+/** 읽는 중에 목록이 밀리지 않게, 새 딜은 눌렀을 때 넣는다 */
+let pillCount = 0;
+function renderPill() {
+  const shown = new Set(data?.deals.map((d) => d.id));
+  const count = tab === 'deals' && pending ? pending.deals.filter((d) => !shown.has(d.id)).length : 0;
+  if (count === pillCount) return;
+  pillCount = count;
+  $('#pill').innerHTML = count ? `<button type="button" data-new>${icon('arrow')}새 딜 ${count}개</button>` : '';
+}
+
+function showNew() {
+  if (!pending) return;
+  const shown = new Set(data?.deals.map((d) => d.id));
+  arrived = new Set(pending.deals.filter((d) => !shown.has(d.id)).map((d) => d.id));
+  data = pending;
+  pending = null;
+  // 고른 분류나 판매처에 가려지지 않게 전체 최신순으로 보여준다
+  category = 'all';
+  mall = 'all';
+  sort = 'recent';
+  render();
+  arrived = new Set();
+  const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const first = document.querySelector('.sorts');
+  if (first) $('#screen').scrollTo({ top: $('#screen').scrollTop + first.getBoundingClientRect().top - $('#screen').getBoundingClientRect().top - 60, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+const known = () => (pending ?? data)?.collectedAt ?? 0;
+let checking = false;
+/** 수집기가 그사이 새로 돌았을 때만 목록을 받는다. 보고 있는 순서는 바꾸지 않고 숫자만 고친다 */
+async function checkLatest() {
+  if (document.hidden) return;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-ago]')) el.textContent = agoText(Number(el.dataset.ago)) + el.dataset.suffix;
+  if (!data || checking) return;
+  checking = true;
+  try {
+    const get = async (path: string) => {
+      const response = await fetch(path, { signal: AbortSignal.timeout(12_000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    };
+    const { collectedAt }: LatestResponse = await get('/v1/deals/latest');
+    if (collectedAt === null || collectedAt <= known()) return;
+    const next: DealsResponse = await get('/v1/deals');
+    // 브라우저가 캐시한 예전 목록이면 다음 차례에 다시 받는다
+    if ((next.collectedAt ?? 0) <= known()) return;
+    const shown = new Set(data.deals.map((d) => d.id));
+    if (next.deals.some((d) => !shown.has(d.id))) {
+      const latest = new Map(next.deals.map((d) => [d.id, d]));
+      data = { ...next, deals: data.deals.map((d) => latest.get(d.id) ?? d) };
+      pending = next;
+    } else {
+      data = next;
+      pending = null;
+    }
+    if (tab === 'deals') render();
+  } catch (e) {
+    console.info('새 딜 확인 실패', e);
+  } finally {
+    checking = false;
+  }
 }
 
 const productOf = (key: string) => {
@@ -335,6 +433,7 @@ $('#phone').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest('button');
   if (!button) return;
   const d = button.dataset;
+  if (d.new !== undefined) return showNew();
   if (d.theme) {
     const next = d.theme as ThemeId | 'auto';
     themeChoice = next;
@@ -370,3 +469,5 @@ $('#phone').addEventListener('click', (e) => {
 });
 render();
 void load();
+setInterval(() => void checkLatest(), POLL_MS);
+document.addEventListener('visibilitychange', () => void checkLatest());

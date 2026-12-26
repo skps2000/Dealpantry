@@ -4,6 +4,8 @@ import type { DealSource } from '../../shared/types';
 import { fetchActorDeals } from './apify';
 
 const HISTORY_MS = 180 * 24 * 60 * 60 * 1000;
+const STATS_MS = 7 * 24 * 60 * 60 * 1000;
+const TREND_DAYS = 30;
 
 export interface FeedItem {
   id: string;
@@ -13,6 +15,8 @@ export interface FeedItem {
   postedAt: number;
   views: number;
   comments: number;
+  /** 조회·댓글 수를 실제로 읽은 시각 */
+  readAt: number;
   pricedOnly: boolean;
   /** 목록에서 제목이 잘린 글. 뒤에 적힌 수량을 모르므로 가격을 비교하지 않는다 */
   truncated?: boolean;
@@ -95,7 +99,7 @@ function readFeed(xml: string, feed: Feed): FeedItem[] {
     if (!link || !title || Number.isNaN(postedAt)) return [];
     // 뽐뿌의 [댓글|조회|추천|반대]. 어미새 RSS에는 없다
     const [comments = 0, views = 0] = tag(item, 'hits').match(/\d+/g)?.map(Number) ?? [];
-    return [{ ...link, source: feed.source, title: feed.title?.(title) ?? title, postedAt: Math.min(postedAt, Date.now()), views, comments, pricedOnly: feed.pricedOnly ?? false }];
+    return [{ ...link, source: feed.source, title: feed.title?.(title) ?? title, postedAt: Math.min(postedAt, Date.now()), views, comments, readAt: Date.now(), pricedOnly: feed.pricedOnly ?? false }];
   });
   if (read.length === 0) throw new Error(`${feed.name} RSS 형식이 바뀌었습니다: 읽을 수 있는 글이 없습니다`);
   return read;
@@ -153,7 +157,7 @@ function quantile(sorted: number[], q: number): number {
 }
 
 /**
- * 비교 기준마다 지난 180일 가격의 최저, 하위 25%, 중앙값을 다시 계산한다.
+ * 비교 기준마다 지난 180일 가격의 최저, 하위 25%, 중앙값, 최고와 날짜별 최저가를 다시 계산한다.
  * 같은 딜이 여러 게시판에 올라오므로 같은 날 같은 가격은 한 건으로 센다.
  * D1 무료 한도(요청당 쿼리 50개)를 지키려고 읽기와 쓰기를 한 번씩만 한다.
  */
@@ -161,20 +165,29 @@ async function refreshHistory(db: D1Database, keys: string[]) {
   if (keys.length === 0) return;
   const { results } = await db
     .prepare(
-      `SELECT compare_key AS key, compare_price AS price FROM deals
+      `SELECT compare_key AS key, compare_price AS price, (posted_at + 32400000) / 86400000 AS day FROM deals
        WHERE compare_key IN (SELECT value FROM json_each(?)) AND posted_at > ?
-       GROUP BY compare_key, compare_price, (posted_at + 32400000) / 86400000 ORDER BY compare_key, compare_price`,
+       GROUP BY compare_key, compare_price, day ORDER BY compare_key, compare_price`,
     )
     .bind(JSON.stringify(keys), Date.now() - HISTORY_MS)
-    .all<{ key: string; price: number }>();
-  const groups = new Map<string, number[]>();
-  for (const { key, price } of results) groups.set(key, [...(groups.get(key) ?? []), price]);
-  const rows = [...groups].map(([key, v]) => [key, v.length, v[0], quantile(v, 0.25), quantile(v, 0.5)]);
+    .all<{ key: string; price: number; day: number }>();
+  const groups = new Map<string, { prices: number[]; days: Map<number, number> }>();
+  for (const { key, price, day } of results) {
+    const group = groups.get(key) ?? { prices: [] as number[], days: new Map<number, number>() };
+    group.prices.push(price);
+    // 가격이 낮은 순으로 오므로 처음 본 값이 그날 최저가다
+    if (!group.days.has(day)) group.days.set(day, Math.round(price * 10) / 10);
+    groups.set(key, group);
+  }
+  const rows = [...groups].map(([key, { prices: v, days }]) => [
+    key, v.length, v[0], quantile(v, 0.25), quantile(v, 0.5), v[v.length - 1],
+    JSON.stringify([...days].sort((a, b) => a[0] - b[0]).slice(-TREND_DAYS)),
+  ]);
   if (rows.length === 0) return;
   await db
     .prepare(
-      `INSERT OR REPLACE INTO price_history (compare_key, count, low, p25, median)
-       SELECT value->>0, value->>1, value->>2, value->>3, value->>4 FROM json_each(?)`,
+      `INSERT OR REPLACE INTO price_history (compare_key, count, low, p25, median, high, trend)
+       SELECT value->>0, value->>1, value->>2, value->>3, value->>4, value->>5, value->>6 FROM json_each(?)`,
     )
     .bind(JSON.stringify(rows))
     .run();
@@ -214,6 +227,14 @@ async function save(db: D1Database, key: string, items: FeedItem[], version: str
       .bind(JSON.stringify(items.map((item) => [item.id, item.views, item.comments]))),
     ...(rejected.length > 0 ? [db.prepare('DELETE FROM deals WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(rejected))] : []),
     ...(rows.length > 0 ? [upsertDeals(db, rows)] : []),
+    // actor 결과는 같은 것을 여러 번 읽으므로 읽은 시각이 같으면 넘어간다
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO deal_stats (deal_id, at, views, comments)
+         SELECT d.id, n.value->>1, n.value->>2, n.value->>3 FROM json_each(?) AS n JOIN deals d ON d.id = n.value->>0`,
+      )
+      .bind(JSON.stringify(items.map((item) => [item.id, item.readAt, item.views, item.comments]))),
+    db.prepare('DELETE FROM deal_stats WHERE at < ?').bind(Date.now() - STATS_MS),
   ]);
   await refreshHistory(db, [...new Set(rows.flatMap((row) => (row.compare_key === null ? [] : [String(row.compare_key)])))]);
 
@@ -223,11 +244,14 @@ async function save(db: D1Database, key: string, items: FeedItem[], version: str
   return { seen: items.length, fresh: fresh.length, food: rows.length };
 }
 
+const markCollected = (db: D1Database) =>
+  db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('collected_at', ?)").bind(String(Date.now())).run();
+
 /** 5분마다 한 게시판씩 돌아가며 모은다. 게시판마다 15분에 한 번이다 */
 export async function collect(db: D1Database, time: number, version: string) {
   const feed = FEEDS[Math.floor(time / FEED_MS) % FEEDS.length];
   const result = await save(db, feed.key, await fetchFeed(feed), version);
-  await db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('collected_at', ?)").bind(String(Date.now())).run();
+  await markCollected(db);
   return { feed: feed.name, ...result };
 }
 
@@ -235,5 +259,8 @@ export async function collect(db: D1Database, time: number, version: string) {
 export async function collectActor(db: D1Database, token: string, version: string) {
   const items = await fetchActorDeals(token);
   if (items.length === 0) return { feed: 'Apify', seen: 0, fresh: 0, food: 0 };
-  return { feed: 'Apify', ...(await save(db, 'apify', items, version)) };
+  const result = await save(db, 'apify', items, version);
+  // 예전 결과를 다시 읽은 것은 갱신이 아니다
+  if (result.food > 0) await markCollected(db);
+  return { feed: 'Apify', ...result };
 }

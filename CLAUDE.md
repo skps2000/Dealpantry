@@ -51,6 +51,8 @@ cd worker && npx wrangler d1 execute dealpantry --remote --command \
 - 출처를 바꾸면 `worker/src/collect.ts`의 `FEEDS`, `shared/types.ts`의 `SOURCE_LABEL`·`SOURCE_NOTE`, `web/support/`를 함께 고친다. 같은 딜이 여러 게시판에 있으면 먼저 올라온 글만 보여준다(`worker/src/deals.ts`).
 - 창고 변경은 `src/lib/store.ts`의 `commit()`만 거친다. 되돌리기와 동기화가 여기에 달려 있다.
 - Worker 무료 한도(요청당 쿼리 50개, CPU 10ms)를 넘지 않게 한다. 수집기는 제목이 그대로인 글을 다시 해석하지 않는다(`meta`의 `seen:게시판`). 배포하면 최근 글을 새 파서로 다시 읽는다.
+- 가격 막대·추이·반응 표시의 계산은 `shared/insight.ts`에만 둔다(앱과 시안이 함께 쓴다). 기록 2건 이상이면 막대, 서로 다른 날 3일 이상이면 추이를 그리고, 모자라면 그리지 않는다. 조회 증가는 실제로 잰 시간과 함께 적고 1시간으로 환산하지 않는다.
+- 조회·댓글 수는 읽을 때마다 `deal_stats`에 남기고 7일 뒤 지운다. 화면을 보는 동안 앱은 1분마다 `/v1/deals/latest`만 확인하고, 수집 시각이 바뀌었을 때만 목록을 다시 받는다. 새 딜은 "새 딜 N개"를 눌러야 목록에 들어간다.
 - 빨강(`deal`)은 "평소보다 쌈"에만 쓴다.
 - 강조색은 `colors.accent`(테마: 모노·블루·그린·퍼플·틸, `src/ui/theme.ts`)를 쓴다. 기본은 앱을 열 때마다 지난번과 다른 테마이고, 마이 → 설정에서 고정할 수 있다(SQLite `meta`의 `theme`, 시안은 localStorage). 테마에 빨강 계열을 넣지 않는다.
 - 담기는 즐겨찾기다. 담은 상품은 기기에만 저장한다(앱은 SQLite `meta`의 `saved`, 시안은 localStorage).

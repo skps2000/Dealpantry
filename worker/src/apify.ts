@@ -48,10 +48,11 @@ export function readActorDeals(deals: ActorDeal[]): FeedItem[] {
   return deals.flatMap((deal) => {
     const site = Object.hasOwn(SOURCES, deal.source) ? SOURCES[deal.source] : null;
     const postedAt = postedTime(deal);
-    if (!site || !/^\d+$/.test(String(deal.postId)) || !deal.title || Number.isNaN(postedAt)) return [];
+    const readAt = Date.parse(deal.scrapedAt);
+    if (!site || !/^\d+$/.test(String(deal.postId)) || !deal.title || Number.isNaN(postedAt) || Number.isNaN(readAt)) return [];
     return [{
       id: `${site.source}_${deal.postId}`, source: site.source, url: site.url(deal.postId), title: fullTitle(deal), postedAt: Math.min(postedAt, Date.now()),
-      views: deal.viewCount ?? 0, comments: deal.commentCount ?? 0, pricedOnly: false, truncated: deal.titleTruncated ?? false,
+      views: deal.viewCount ?? 0, comments: deal.commentCount ?? 0, readAt, pricedOnly: false, truncated: deal.titleTruncated ?? false,
     }];
   });
 }

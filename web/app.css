@@ -126,3 +126,23 @@ h2 .ic{width:20px;height:20px;margin-right:6px;vertical-align:-3px}
 .theme .check{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--line);flex:none}.theme[aria-checked=true] .check{box-shadow:inset 0 0 0 6px var(--accent)}
 .dot[data-theme-dot=mono]{background:var(--text)}.dot[data-theme-dot=blue]{background:#0047e0}.dot[data-theme-dot=green]{background:#00804a}.dot[data-theme-dot=purple]{background:#5b2ee5}.dot[data-theme-dot=teal]{background:#00797a}
 @media (prefers-color-scheme:dark){.dot[data-theme-dot=blue]{background:#7aa7ff}.dot[data-theme-dot=green]{background:#4ade80}.dot[data-theme-dot=purple]{background:#b39dff}.dot[data-theme-dot=teal]{background:#3dd6d0}}
+
+/* 가격 위치와 추이, 새 딜 */
+.trend{display:flex;align-items:center;gap:8px;min-height:20px;font-size:11px;line-height:15px;color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
+.trend .track{position:relative;flex:1;min-width:32px;height:4px;border-radius:2px;margin:0 3px;background:var(--line)}
+.trend .track i{position:absolute;top:-2px;width:1.5px;height:8px;margin-left:-.75px;background:var(--sub)}
+.trend .track b{position:absolute;top:-3.5px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--accent);border:1.5px solid var(--bg)}
+.trend svg{flex:none;width:54px;height:22px;fill:none;stroke:var(--sub);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.trend circle{fill:var(--accent);stroke:none}
+.chip.move{color:var(--text)}.pick .chip{justify-self:start}
+.top .badges{flex:1;min-width:0}
+.new{flex:none;font-size:10px;line-height:13px;font-weight:800;padding:1px 4px;border-radius:4px;color:var(--accent);box-shadow:inset 0 0 0 1px currentColor}
+.note{display:inline-flex;align-items:center;gap:7px}
+.live{position:relative;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.live::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--accent);opacity:0;animation:wave 1.8s cubic-bezier(.22,1,.36,1) infinite}
+@keyframes wave{from{opacity:.5;transform:scale(1)}to{opacity:0;transform:scale(2.6)}}
+.deal.arrived{animation:arrive 2.2s cubic-bezier(.65,0,.35,1)}
+@keyframes arrive{from{background:color-mix(in srgb,var(--accent) 16%,transparent)}}
+#pill{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 84px);display:grid;justify-items:center;pointer-events:none}
+#pill button{pointer-events:auto;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 18px;border-radius:22px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:600;box-shadow:0 4px 20px rgb(0 0 0/.2);animation:up .35s var(--ease);transition:transform .25s var(--ease),opacity .2s var(--ease)}
+#pill button:hover{opacity:.88}#pill button:active{transform:scale(.96)}
+@media (prefers-reduced-motion:reduce){.live::after,.deal.arrived{animation:none!important}}

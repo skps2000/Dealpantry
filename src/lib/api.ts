@@ -1,4 +1,4 @@
-import type { DealsResponse, SyncRequest, SyncResponse } from '../../shared/types';
+import type { DealsResponse, LatestResponse, SyncRequest, SyncResponse } from '../../shared/types';
 import { API_URL } from './config';
 import { idToken } from './firebase';
 
@@ -26,6 +26,10 @@ const authorized = async () => ({ authorization: `Bearer ${await idToken()}` });
 
 export async function fetchDeals(): Promise<DealsResponse> {
   return (await request('/v1/deals')).json();
+}
+
+export async function fetchLatest(): Promise<LatestResponse> {
+  return (await request('/v1/deals/latest')).json();
 }
 
 export async function postSync(body: SyncRequest): Promise<SyncResponse> {

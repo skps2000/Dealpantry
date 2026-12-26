@@ -74,6 +74,16 @@ export interface PriceHistory {
   low: number;
   p25: number;
   median: number;
+  high: number | null;
+  /** [한국 날짜 번호, 그날 최저가]. 오래된 날부터 최근 30일치 기록까지 */
+  trend: [day: number, price: number][] | null;
+}
+
+/** 가장 최근에 읽은 조회·댓글 수와 그 전 약 1시간 안의 기록을 비교한 값 */
+export interface Momentum {
+  minutes: number;
+  views: number;
+  comments: number;
 }
 
 export interface RankedDeal extends Deal {
@@ -81,6 +91,8 @@ export interface RankedDeal extends Deal {
   origin: string | null;
   comparison: Comparison | null;
   history: PriceHistory | null;
+  /** 최근 기록이 없거나 한 번만 읽었으면 null */
+  momentum: Momentum | null;
   score: number;
 }
 
@@ -103,6 +115,9 @@ export interface DealsResponse {
   /** 수집기가 마지막으로 성공한 시각. 한 번도 없으면 null */
   collectedAt: number | null;
 }
+
+/** GET /v1/deals/latest. 목록을 다시 받을지 가볍게 확인한다 */
+export type LatestResponse = Pick<DealsResponse, 'collectedAt'>;
 
 export interface PantryItem {
   name: string;

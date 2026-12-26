@@ -1,21 +1,24 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { mallName } from '../../../shared/mall';
+import { momentumText, NEW_MS } from '../../../shared/insight';
 import { SOURCE_LABEL, type RankedDeal } from '../../../shared/types';
 import { agoText, shippingText, won } from '../../lib/format';
 import { Text } from '../../ui/text';
 import { GUTTER, radius, space, useColors } from '../../ui/theme';
 import { CATEGORY_EMOJI, compareText, historyOf } from './labels';
+import { ArrivalGlow, NewBadge } from './live';
 import { openLink } from './open-link';
-import { Badges, HistoryChips, SaveButton } from './parts';
+import { Badges, HistoryChips, MomentumChip, SaveButton } from './parts';
+import { PriceTrend, trendLabel } from './price-trend';
 import { savingOf } from './use-deals';
 
 export const dealEntry = (deal: RankedDeal) => ({
   key: `d:${deal.id}`, url: deal.url, title: deal.product, item: deal.itemName, mall: mallName(deal.mall), price: deal.price, category: deal.category,
 });
 
-/** 3줄 압축 행: 배지·시간 / 제목 / 가격·단위가격·칩. 순위는 썸네일 모서리에 겹친다 */
-export function DealRow({ deal, rank }: { deal: RankedDeal; rank: number }) {
+/** 압축 행: 배지·시간 / 제목 / 가격·단위가격·칩 / (기록이 있으면) 가격 위치와 추이. 순위는 썸네일 모서리에 겹친다 */
+export function DealRow({ deal, rank, now, arrived }: { deal: RankedDeal; rank: number; now: number; arrived: boolean }) {
   const colors = useColors();
   const saving = savingOf(deal);
   const mall = mallName(deal.mall);
@@ -27,13 +30,15 @@ export function DealRow({ deal, rank }: { deal: RankedDeal; rank: number }) {
   const history = historyOf(deal);
   const tag = saving ? `평소보다 ${saving}% 저렴` : null;
   const source = SOURCE_LABEL[deal.source] ?? '커뮤니티';
-  const ago = agoText(deal.postedAt);
+  const ago = agoText(deal.postedAt, now);
+  const isNew = now - deal.postedAt < NEW_MS;
+  const momentum = momentumText(deal.momentum);
   return (
     <View style={styles.row}>
       <Pressable
         onPress={() => void openLink(deal.url)}
         accessibilityRole="link"
-        accessibilityLabel={[`${rank}번`, deal.itemName, mall, deal.product, price, unit, history.text, tag, `출처 ${source}`, shipping, ago].filter(Boolean).join(', ')}
+        accessibilityLabel={[`${rank}번`, isNew ? '새 글' : null, deal.itemName, mall, deal.product, price, unit, history.text, trendLabel(deal), tag, momentum, `출처 ${source}`, shipping, ago].filter(Boolean).join(', ')}
         style={({ pressed }) => [styles.link, { backgroundColor: pressed ? colors.fill : colors.background }]}>
         <View style={[styles.thumb, { backgroundColor: colors.fill }]}>
           <Text style={styles.emojiText}>{CATEGORY_EMOJI[deal.category]}</Text>
@@ -44,6 +49,7 @@ export function DealRow({ deal, rank }: { deal: RankedDeal; rank: number }) {
         <View style={styles.body}>
           <View style={styles.top}>
             <Badges item={deal.itemName} mall={mall} style={styles.badges} />
+            {isNew && <NewBadge />}
             <Text variant="caption" color="secondary" style={styles.ago}>{source} · {ago}</Text>
           </View>
           <Text numberOfLines={1}>{deal.product}</Text>
@@ -52,10 +58,13 @@ export function DealRow({ deal, rank }: { deal: RankedDeal; rank: number }) {
             {unit && <Text variant="caption" color="secondary" tabular>{unit}</Text>}
             <HistoryChips history={history} saving={saving || null} />
             {showShipping && <Text variant="caption" color="secondary">{shipping}</Text>}
+            {momentum && <MomentumChip text={momentum} />}
           </View>
+          <PriceTrend deal={deal} />
         </View>
       </Pressable>
       <View style={styles.save}><SaveButton bare entry={() => dealEntry(deal)} title={deal.product} /></View>
+      {arrived && <ArrivalGlow />}
     </View>
   );
 }

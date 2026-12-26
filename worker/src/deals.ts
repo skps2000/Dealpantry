@@ -1,6 +1,6 @@
 import { productWords } from '../../shared/compare';
 import { mallName } from '../../shared/mall';
-import { DEAL_TTL_MS, MIN_STATS_COUNT, type Basis, type Category, type Comparison, type DealSource, type DealsResponse, type PriceHistory, type Product, type RankedDeal, type ShippingKind, type UnknownReason } from '../../shared/types';
+import { DEAL_TTL_MS, MIN_STATS_COUNT, type Basis, type Category, type Comparison, type DealSource, type DealsResponse, type LatestResponse, type Momentum, type PriceHistory, type Product, type RankedDeal, type ShippingKind, type UnknownReason } from '../../shared/types';
 
 interface DealRow {
   id: string; source: DealSource; url: string; mall: string; product: string; item_key: string; item_name: string; category: Category;
@@ -9,7 +9,7 @@ interface DealRow {
   posted_at: number; views: number; comments: number;
   origin: string | null; compare_kind: Comparison['kind'] | null; compare_key: string | null; compare_label: string | null;
   compare_basis: Basis | null; compare_price: number | null; compare_size: string | null;
-  count: number | null; low: number; p25: number; median: number;
+  count: number | null; low: number; p25: number; median: number; high: number | null; trend: string | null;
 }
 
 const toComparison = (row: DealRow): Comparison | null =>
@@ -18,7 +18,7 @@ const toComparison = (row: DealRow): Comparison | null =>
     : null;
 
 const toHistory = (row: DealRow): PriceHistory | null =>
-  row.count === null ? null : { count: row.count, low: row.low, p25: row.p25, median: row.median };
+  row.count === null ? null : { count: row.count, low: row.low, p25: row.p25, median: row.median, high: row.high, trend: row.trend ? JSON.parse(row.trend) : null };
 
 /** 반응이 많고, 최근이고, 과거보다 쌀수록 높다 */
 function score(row: DealRow, comparison: Comparison | null, history: PriceHistory | null, now: number): number {
@@ -57,12 +57,23 @@ function dropReposts(rows: DealRow[]): DealRow[] {
   return rows.filter((row) => kept.has(row));
 }
 
+/** 글이 게시판 첫 화면에서 밀려나면 더 읽지 못한다. 마지막으로 읽은 지 이만큼 지나면 지금 반응이 아니라고 본다 */
+const MOMENTUM_AGE_MS = 60 * 60 * 1000;
+const MOMENTUM_SPAN_MS = 65 * 60 * 1000;
+/** 이보다 짧은 사이에 잰 값은 쓰지 않는다 */
+const MOMENTUM_MIN_MS = 10 * 60 * 1000;
+
+export async function latest(db: D1Database): Promise<LatestResponse> {
+  const value = await db.prepare("SELECT value FROM meta WHERE key = 'collected_at'").first<string>('value');
+  return { collectedAt: value ? Number(value) : null };
+}
+
 export async function listDeals(db: D1Database): Promise<DealsResponse> {
   const now = Date.now();
-  const [deals, meta, products] = await db.batch([
+  const [deals, meta, products, moves] = await db.batch([
     db
       .prepare(
-        `SELECT d.*, h.count, h.low, h.p25, h.median FROM deals d
+        `SELECT d.*, h.count, h.low, h.p25, h.median, h.high, h.trend FROM deals d
          LEFT JOIN price_history h ON h.compare_key = d.compare_key
          WHERE d.posted_at > ? ORDER BY d.posted_at DESC LIMIT 300`,
       )
@@ -72,7 +83,19 @@ export async function listDeals(db: D1Database): Promise<DealsResponse> {
       `SELECT id, title, mall, url, price, shipping, image_url AS imageUrl FROM products
        WHERE active = 1 ORDER BY sort, id DESC LIMIT 60`,
     ),
+    db
+      .prepare(
+        `SELECT l.deal_id AS id, l.at - f.at AS span, l.views - f.views AS views, l.comments - f.comments AS comments
+         FROM (SELECT deal_id, MAX(at) AS at, views, comments FROM deal_stats WHERE at > ?1 GROUP BY deal_id) l
+         JOIN deal_stats f ON f.deal_id = l.deal_id
+          AND f.at = (SELECT MIN(at) FROM deal_stats WHERE deal_id = l.deal_id AND at >= l.at - ?2)
+         WHERE l.at - f.at >= ?3`,
+      )
+      .bind(now - MOMENTUM_AGE_MS, MOMENTUM_SPAN_MS, MOMENTUM_MIN_MS),
   ]);
+  const momentum = new Map(
+    (moves.results as { id: string; span: number; views: number; comments: number }[]).map((m): [string, Momentum] => [m.id, { minutes: Math.round(m.span / 60_000), views: m.views, comments: m.comments }]),
+  );
   const ranked = dropReposts(deals.results as DealRow[]).map((row): RankedDeal => {
     const comparison = toComparison(row);
     const history = toHistory(row);
@@ -82,7 +105,7 @@ export async function listDeals(db: D1Database): Promise<DealsResponse> {
       shipping: { kind: row.shipping_kind, fee: row.shipping_fee, label: row.shipping_label },
       quantity: row.basis && row.amount !== null ? { basis: row.basis, amount: row.amount } : null,
       unitPrice: row.unit_price, unknownReason: row.unknown_reason, postedAt: row.posted_at, views: row.views,
-      comments: row.comments, origin: row.origin, comparison, history, score: score(row, comparison, history, now),
+      comments: row.comments, origin: row.origin, comparison, history, momentum: momentum.get(row.id) ?? null, score: score(row, comparison, history, now),
     };
   });
   const collected = (meta.results[0] as { value: string } | undefined)?.value;

@@ -74,6 +74,17 @@ export function HistoryChips({ history, saving }: { history: History; saving: nu
   );
 }
 
+/** 실제로 잰 사이에 늘어난 조회·댓글 수 */
+export function MomentumChip({ text }: { text: string }) {
+  const colors = useColors();
+  return (
+    <View style={[styles.chip, { backgroundColor: colors.fill }]}>
+      <Icon name="eye" size={11} color={colors.text} />
+      <Text style={styles.chipText} tabular>{text}</Text>
+    </View>
+  );
+}
+
 /** 즐겨찾기처럼 눌러서 담고, 다시 눌러 뺀다. bare는 글자 없이 아이콘만 (터치 영역 44pt 유지) */
 export function SaveButton({ entry, title, compact, bare }: { entry: () => Omit<Saved, 'at'>; title: string; compact?: boolean; bare?: boolean }) {
   const colors = useColors();
