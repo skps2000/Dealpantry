@@ -146,3 +146,8 @@ h2 .ic{width:20px;height:20px;margin-right:6px;vertical-align:-3px}
 #pill button{pointer-events:auto;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 18px;border-radius:22px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:600;box-shadow:0 4px 20px rgb(0 0 0/.2);animation:up .35s var(--ease);transition:transform .25s var(--ease),opacity .2s var(--ease)}
 #pill button:hover{opacity:.88}#pill button:active{transform:scale(.96)}
 @media (prefers-reduced-motion:reduce){.live::after,.deal.arrived{animation:none!important}}
+
+/* 담기와 커뮤니티 원문 */
+.deal .side{flex:none;align-self:center;display:grid;justify-items:center}
+.deal .side .post{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border-radius:6px;font-size:11px;line-height:13px;font-weight:600;color:var(--sub);transition:color .2s var(--ease),background .2s var(--ease),transform .25s var(--ease)}
+.deal .side .post:hover{background:var(--fill);color:var(--text)}.deal .side .post:active{transform:scale(.92)}

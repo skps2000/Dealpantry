@@ -19,6 +19,35 @@ export function mallName(raw: string) {
   return name;
 }
 
+/** 상품 주소로 알 수 있는 판매처. 블로그나 단축 주소처럼 어디인지 모르는 곳은 넣지 않는다 */
+const HOSTS: [RegExp, string][] = [
+  [/(^|\.)(smartstore|brand|shopping)\.naver\.com$/, '네이버쇼핑'],
+  [/(^|\.)coupang\.com$/, '쿠팡'],
+  [/(^|\.)toss\.im$/, '토스쇼핑'],
+  [/(^|\.)gmarket\.co\.kr$/, 'G마켓'],
+  [/(^|\.)11st\.co\.kr$/, '11번가'],
+  [/(^|\.)ssg\.com$/, 'SSG'],
+  [/(^|\.)auction\.co\.kr$/, '옥션'],
+  [/(^|\.)lotteon\.com$/, '롯데온'],
+  [/(^|\.)(store|talkdeal)\.kakao\.com$/, '카카오톡딜'],
+  [/(^|\.)ohou\.se$/, '오늘의집'],
+  [/(^|\.)cjonstyle\.com$/, 'CJ온스타일'],
+  [/(^|\.)cjthemarket\.com$/, 'CJ더마켓'],
+  [/(^|\.)lotteimall\.com$/, '롯데홈쇼핑'],
+  [/(^|\.)shinsegaetvshopping\.com$/, '신세계쇼핑'],
+  [/(^|\.)nsmall\.com$/, 'NS몰'],
+  [/(^|\.)skstoa\.com$/, 'SK스토아'],
+  [/(^|\.)epost\.go\.kr$/, '우체국쇼핑'],
+  [/(^|\.)kurly\.com$/, '컬리'],
+  [/(^|\.)aliexpress\.com$/, '알리익스프레스'],
+];
+
+export function mallOfUrl(url: string | null): string | null {
+  if (!url || !URL.canParse(url)) return null;
+  const { hostname } = new URL(url);
+  return HOSTS.find(([pattern]) => pattern.test(hostname))?.[1] ?? null;
+}
+
 /** 먼저 보여줄 판매처. 나머지는 몰 규모(거래액) 순, 목록에 없는 곳은 딜 개수 순 */
 const PINNED = ['네이버쇼핑', '쿠팡', '토스쇼핑'];
 const BY_SCALE = ['G마켓', '11번가', 'SSG', '옥션', '롯데온', '카카오톡딜', '오늘의집', 'CJ온스타일', '롯데홈쇼핑', '신세계쇼핑', 'NS몰', 'SK스토아', '우체국쇼핑'];

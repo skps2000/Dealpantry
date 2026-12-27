@@ -6,6 +6,9 @@ export const MIN_TREND_DAYS = 3;
 export const NEW_MS = 60 * 60 * 1000;
 /** 이보다 적게 늘었으면 반응을 표시하지 않는다 */
 const MIN_VIEWS = 30;
+/** 한두 명의 추천이나 댓글은 판단에 도움이 되지 않아 적지 않는다. 구매는 한 명이어도 적는다 */
+const MIN_VOTES = 3;
+const MIN_COMMENTS = 5;
 
 export interface PricePosition {
   low: number;
@@ -39,4 +42,17 @@ export function trendPoints({ history }: Pick<RankedDeal, 'history'>, width: num
 export function momentumText(m: Momentum | null | undefined): string | null {
   if (!m || m.views < MIN_VIEWS) return null;
   return `${m.minutes}분간 조회 +${m.views.toLocaleString('ko-KR')}${m.comments > 0 ? ` · 댓글 +${m.comments}` : ''}`;
+}
+
+/** 누르면 갈 곳. 판매처 주소를 알면 바로 가고, 모르면 커뮤니티 글로 간다. 예전 버전이 저장해 둔 목록에는 buyUrl이 없다 */
+export const linkOf = (deal: Pick<RankedDeal, 'url'> & Partial<Pick<RankedDeal, 'buyUrl'>>): string => deal.buyUrl ?? deal.url;
+
+/** "구매 2 · 추천 12 · 댓글 7" */
+export function reactionText(deal: Pick<RankedDeal, 'comments'> & Partial<Pick<RankedDeal, 'votes' | 'purchases'>>): string | null {
+  const parts = [
+    deal.purchases ? `구매 ${deal.purchases.toLocaleString('ko-KR')}` : null,
+    (deal.votes ?? 0) >= MIN_VOTES ? `추천 ${deal.votes!.toLocaleString('ko-KR')}` : null,
+    deal.comments >= MIN_COMMENTS ? `댓글 ${deal.comments.toLocaleString('ko-KR')}` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : null;
 }

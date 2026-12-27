@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { mallName } from '../../../shared/mall';
-import { momentumText, NEW_MS } from '../../../shared/insight';
+import { linkOf, momentumText, NEW_MS, reactionText } from '../../../shared/insight';
 import { SOURCE_LABEL, type RankedDeal } from '../../../shared/types';
 import { agoText, shippingText, won } from '../../lib/format';
 import { Text } from '../../ui/text';
@@ -9,12 +9,12 @@ import { GUTTER, radius, space, useColors } from '../../ui/theme';
 import { CATEGORY_EMOJI, compareText, historyOf } from './labels';
 import { ArrivalGlow, NewBadge } from './live';
 import { openLink } from './open-link';
-import { Badges, HistoryChips, MomentumChip, SaveButton } from './parts';
+import { Badges, HistoryChips, MomentumChip, PostButton, SaveButton } from './parts';
 import { PriceTrend, trendLabel } from './price-trend';
 import { savingOf } from './use-deals';
 
 export const dealEntry = (deal: RankedDeal) => ({
-  key: `d:${deal.id}`, url: deal.url, title: deal.product, item: deal.itemName, mall: mallName(deal.mall), price: deal.price, category: deal.category,
+  key: `d:${deal.id}`, url: linkOf(deal), title: deal.product, item: deal.itemName, mall: mallName(deal.mall), price: deal.price, category: deal.category,
 });
 
 /** 압축 행: 배지·시간 / 제목 / 가격·단위가격·칩 / (기록이 있으면) 가격 위치와 추이. 순위는 썸네일 모서리에 겹친다 */
@@ -33,12 +33,13 @@ export function DealRow({ deal, rank, now, arrived }: { deal: RankedDeal; rank: 
   const ago = agoText(deal.postedAt, now);
   const isNew = now - deal.postedAt < NEW_MS;
   const momentum = momentumText(deal.momentum);
+  const reaction = reactionText(deal);
   return (
     <View style={styles.row}>
       <Pressable
-        onPress={() => void openLink(deal.url)}
+        onPress={() => void openLink(linkOf(deal))}
         accessibilityRole="link"
-        accessibilityLabel={[`${rank}번`, isNew ? '새 글' : null, deal.itemName, mall, deal.product, price, unit, history.text, trendLabel(deal), tag, momentum, `출처 ${source}`, shipping, ago].filter(Boolean).join(', ')}
+        accessibilityLabel={[`${rank}번`, isNew ? '새 글' : null, deal.itemName, mall, deal.product, price, unit, history.text, trendLabel(deal), tag, momentum, reaction, `출처 ${source}`, shipping, ago].filter(Boolean).join(', ')}
         style={({ pressed }) => [styles.link, { backgroundColor: pressed ? colors.fill : colors.background }]}>
         <View style={[styles.thumb, { backgroundColor: colors.fill }]}>
           <Text style={styles.emojiText}>{CATEGORY_EMOJI[deal.category]}</Text>
@@ -59,11 +60,12 @@ export function DealRow({ deal, rank, now, arrived }: { deal: RankedDeal; rank: 
             <HistoryChips history={history} saving={saving || null} />
             {showShipping && <Text variant="caption" color="secondary">{shipping}</Text>}
             {momentum && <MomentumChip text={momentum} />}
+            {reaction && <Text variant="caption" color="secondary" tabular>{reaction}</Text>}
           </View>
           <PriceTrend deal={deal} />
         </View>
       </Pressable>
-      <View style={styles.save}><SaveButton bare entry={() => dealEntry(deal)} title={deal.product} /></View>
+      <View style={styles.save}><SaveButton bare entry={() => dealEntry(deal)} title={deal.product} />{deal.buyUrl && <PostButton url={deal.url} source={source} title={deal.product} />}</View>
       {arrived && <ArrivalGlow />}
     </View>
   );

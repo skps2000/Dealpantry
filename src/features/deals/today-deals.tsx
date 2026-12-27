@@ -2,7 +2,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { CATEGORY_LABEL } from '../../../shared/catalog';
 import { mallName } from '../../../shared/mall';
-import { momentumText } from '../../../shared/insight';
+import { linkOf, momentumText, reactionText } from '../../../shared/insight';
 import { SOURCE_LABEL, type RankedDeal } from '../../../shared/types';
 import { agoText, DAY, won } from '../../lib/format';
 import { Text } from '../../ui/text';
@@ -26,9 +26,9 @@ export function TodayDeals({ deals, now }: { deals: RankedDeal[]; now: number })
       {deals.map((d, i) => (
         <Pressable
           key={d.id}
-          onPress={() => void openLink(d.url)}
+          onPress={() => void openLink(linkOf(d))}
           accessibilityRole="link"
-          accessibilityLabel={[`오늘의 딜 ${i + 1}위`, d.itemName, mallName(d.mall), d.product, d.price === null ? null : won(d.price), trendLabel(d), momentumText(d.momentum)].filter(Boolean).join(', ')}
+          accessibilityLabel={[`오늘의 딜 ${i + 1}위`, d.itemName, mallName(d.mall), d.product, d.price === null ? null : won(d.price), trendLabel(d), momentumText(d.momentum), reactionText(d)].filter(Boolean).join(', ')}
           style={({ pressed }) => [styles.card, { borderColor: colors.line, backgroundColor: pressed ? colors.fill : colors.background, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
           <View style={styles.top}>
             <View style={[styles.emoji, { backgroundColor: colors.fill }]}><Text style={styles.emojiText}>{CATEGORY_EMOJI[d.category]}</Text></View>
@@ -46,6 +46,7 @@ export function TodayDeals({ deals, now }: { deals: RankedDeal[]; now: number })
           <View style={styles.meta}>
             <Icon name="link" size={12} color={colors.text} /><Text variant="caption" style={{ fontWeight: '600' }}>{SOURCE_LABEL[d.source] ?? '커뮤니티'}</Text>
             <Icon name="clock" size={12} color={colors.secondary} /><Text variant="caption" color="secondary">{agoText(d.postedAt, now)}</Text>
+            {reactionText(d) && <Text variant="caption" color="secondary" numberOfLines={1} style={styles.reaction} tabular>{reactionText(d)}</Text>}
           </View>
         </Pressable>
       ))}
@@ -62,5 +63,6 @@ const styles = StyleSheet.create({
   title: { minHeight: 42 },
   prices: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: space.sm },
   chips: { flexDirection: 'row' },
+  reaction: { flexShrink: 1, marginLeft: space.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 3 },
 });

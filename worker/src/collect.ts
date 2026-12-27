@@ -1,7 +1,7 @@
 import { comparisonOf, isFresh, parseOrigin } from '../../shared/compare';
 import { decodeEntities, parseTitle, type ParsedTitle } from '../../shared/parse';
 import type { DealSource } from '../../shared/types';
-import { fetchActorDeals } from './apify';
+import { fetchActorDeals, type DealExtra } from './apify';
 
 const HISTORY_MS = 180 * 24 * 60 * 60 * 1000;
 const STATS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -15,6 +15,7 @@ export interface FeedItem {
   postedAt: number;
   views: number;
   comments: number;
+  votes: number | null;
   /** 조회·댓글 수를 실제로 읽은 시각 */
   readAt: number;
   pricedOnly: boolean;
@@ -98,8 +99,8 @@ function readFeed(xml: string, feed: Feed): FeedItem[] {
     const title = tag(item, 'title');
     if (!link || !title || Number.isNaN(postedAt)) return [];
     // 뽐뿌의 [댓글|조회|추천|반대]. 어미새 RSS에는 없다
-    const [comments = 0, views = 0] = tag(item, 'hits').match(/\d+/g)?.map(Number) ?? [];
-    return [{ ...link, source: feed.source, title: feed.title?.(title) ?? title, postedAt: Math.min(postedAt, Date.now()), views, comments, readAt: Date.now(), pricedOnly: feed.pricedOnly ?? false }];
+    const [comments = 0, views = 0, votes = null] = tag(item, 'hits').match(/\d+/g)?.map(Number) ?? [];
+    return [{ ...link, source: feed.source, title: feed.title?.(title) ?? title, postedAt: Math.min(postedAt, Date.now()), views, comments, votes, readAt: Date.now(), pricedOnly: feed.pricedOnly ?? false }];
   });
   if (read.length === 0) throw new Error(`${feed.name} RSS 형식이 바뀌었습니다: 읽을 수 있는 글이 없습니다`);
   return read;
@@ -120,7 +121,7 @@ async function fetchFeed(feed: Feed): Promise<FeedItem[]> {
 
 const COLUMNS = [
   'id', 'source', 'url', 'mall', 'product', 'item_key', 'item_name', 'category', 'price', 'shipping_kind', 'shipping_fee',
-  'shipping_label', 'basis', 'amount', 'unit_price', 'unknown_reason', 'posted_at', 'views', 'comments',
+  'shipping_label', 'basis', 'amount', 'unit_price', 'unknown_reason', 'posted_at', 'views', 'comments', 'votes',
   'origin', 'compare_kind', 'compare_key', 'compare_label', 'compare_basis', 'compare_price', 'compare_size',
 ] as const;
 /** 처음 저장한 값을 그대로 두는 열 */
@@ -132,7 +133,7 @@ function toRow({ item, parsed: p }: { item: FeedItem; parsed: ParsedTitle }) {
     id: item.id, source: item.source, url: item.url, mall: p.mall, product: p.product, item_key: p.itemKey, item_name: p.itemName,
     category: p.category, price: p.price, shipping_kind: p.shipping.kind, shipping_fee: p.shipping.fee, shipping_label: p.shipping.label,
     basis: p.quantity?.basis ?? null, amount: p.quantity?.amount ?? null, unit_price: p.unitPrice, unknown_reason: p.unknownReason,
-    posted_at: item.postedAt, views: item.views, comments: item.comments,
+    posted_at: item.postedAt, views: item.views, comments: item.comments, votes: item.votes,
     origin: isFresh(p.itemKey) ? parseOrigin(p.product) : null,
     compare_kind: c?.kind ?? null, compare_key: c?.key ?? null, compare_label: c?.label ?? null,
     compare_basis: c?.basis ?? null, compare_price: c?.price ?? null, compare_size: c?.size ?? null,
@@ -221,10 +222,10 @@ async function save(db: D1Database, key: string, items: FeedItem[], version: str
   await db.batch([
     db
       .prepare(
-        `UPDATE deals SET views = n.value->>1, comments = n.value->>2 FROM json_each(?) AS n
+        `UPDATE deals SET views = n.value->>1, comments = n.value->>2, votes = COALESCE(n.value->>3, votes) FROM json_each(?) AS n
          WHERE deals.id = n.value->>0`,
       )
-      .bind(JSON.stringify(items.map((item) => [item.id, item.views, item.comments]))),
+      .bind(JSON.stringify(items.map((item) => [item.id, item.views, item.comments, item.votes]))),
     ...(rejected.length > 0 ? [db.prepare('DELETE FROM deals WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(rejected))] : []),
     ...(rows.length > 0 ? [upsertDeals(db, rows)] : []),
     // actor 결과는 같은 것을 여러 번 읽으므로 읽은 시각이 같으면 넘어간다
@@ -255,11 +256,22 @@ export async function collect(db: D1Database, time: number, version: string) {
   return { feed: feed.name, ...result };
 }
 
+/** 저장된 딜에만 보탠다. 이번에 읽지 못한 값(null)은 전에 알던 것을 남긴다 */
+const addExtras = (db: D1Database, extras: DealExtra[]) =>
+  db
+    .prepare(
+      `UPDATE deals SET votes = COALESCE(n.value->>1, votes), purchases = COALESCE(n.value->>2, purchases),
+         buy_url = COALESCE(n.value->>3, buy_url), ended = COALESCE(n.value->>4, ended)
+       FROM json_each(?) AS n WHERE deals.id = n.value->>0`,
+    )
+    .bind(JSON.stringify(extras.map((e) => [e.id, e.votes, e.purchases, e.buyUrl, e.ended === null ? null : Number(e.ended)])))
+    .run();
+
 /** Apify actor가 마지막으로 성공한 결과를 가져온다. 결과가 그대로면 새로 해석하는 글이 없다 */
 export async function collectActor(db: D1Database, token: string, version: string) {
-  const items = await fetchActorDeals(token);
-  if (items.length === 0) return { feed: 'Apify', seen: 0, fresh: 0, food: 0 };
-  const result = await save(db, 'apify', items, version);
+  const { items, extras } = await fetchActorDeals(token);
+  const result = items.length > 0 ? await save(db, 'apify', items, version) : { seen: 0, fresh: 0, food: 0 };
+  if (extras.length > 0) await addExtras(db, extras);
   // 예전 결과를 다시 읽은 것은 갱신이 아니다
   if (result.food > 0) await markCollected(db);
   return { feed: 'Apify', ...result };

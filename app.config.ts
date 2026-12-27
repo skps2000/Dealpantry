@@ -29,7 +29,7 @@ const config: ExpoConfig = {
     bundleIdentifier: 'com.xticorp.dealpantry',
     supportsTablet: false,
     appleTeamId: '36JVW3WCRY',
-    buildNumber: '9',
+    buildNumber: '10',
     usesAppleSignIn: true,
     googleServicesFile: `${firebaseDir}/GoogleService-Info.plist`,
     infoPlist: { CFBundleDisplayName: DISPLAY_NAME, CFBundleDevelopmentRegion: 'ko', ITSAppUsesNonExemptEncryption: false },

@@ -5,6 +5,7 @@ import { Touchable } from '../../ui/controls';
 import { Text } from '../../ui/text';
 import { radius, space, useColors } from '../../ui/theme';
 import type { History } from './labels';
+import { openLink } from './open-link';
 import { toggleSaved, useSaved, type Saved } from './saved';
 
 /** SF Symbol. 안드로이드에서는 비워 둔다 */
@@ -85,6 +86,15 @@ export function MomentumChip({ text }: { text: string }) {
   );
 }
 
+/** 행을 누르면 판매처로 바로 가므로, 댓글과 설명이 있는 커뮤니티 글은 이 버튼으로 연다 */
+export function PostButton({ url, source, title }: { url: string; source: string; title: string }) {
+  return (
+    <Touchable accessibilityRole="link" accessibilityLabel={`${title} ${source} 원문 보기`} onPress={() => void openLink(url)} style={styles.post}>
+      <Text variant="label" color="secondary" style={{ fontSize: 11 }}>원문</Text>
+    </Touchable>
+  );
+}
+
 /** 즐겨찾기처럼 눌러서 담고, 다시 눌러 뺀다. bare는 글자 없이 아이콘만 (터치 영역 44pt 유지) */
 export function SaveButton({ entry, title, compact, bare }: { entry: () => Omit<Saved, 'at'>; title: string; compact?: boolean; bare?: boolean }) {
   const colors = useColors();
@@ -111,6 +121,7 @@ const styles = StyleSheet.create({
   histMuted: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   save: { width: 44, alignItems: 'center', gap: 2, paddingVertical: 6 },
   saveBare: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  post: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2 },
   chipText: { fontSize: 11, lineHeight: 15, fontWeight: '700' },
   saveRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingVertical: 6, alignSelf: 'flex-start' },

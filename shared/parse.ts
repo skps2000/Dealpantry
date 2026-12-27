@@ -152,9 +152,16 @@ export type ParsedTitle = Pick<
   'mall' | 'product' | 'itemKey' | 'itemName' | 'category' | 'price' | 'shipping' | 'quantity' | 'unitPrice' | 'unknownReason'
 >;
 
+/** "1.1만원"은 11,000원으로, "22900(개당715)"처럼 개당 가격 앞에 놓인 값은 22900원으로 읽는다. "1.1만원대"나 할인액은 그대로 둔다 */
+function plainPrice(title: string): string {
+  return title
+    .replace(/(?<![\d.])(\d+\.\d)만\s?원(?!\s*(?:대|이상|할인|쿠폰|적립|부터|~))/g, (_, n: string) => `${Math.round(Number(n) * 10_000).toLocaleString('en-US')}원`)
+    .replace(/(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d{4,6})(?=\s*\(\s*개당\s*\d)/g, '$1원');
+}
+
 /** 식품이 아니거나 무엇인지 알 수 없으면 null */
 export function parseTitle(rawTitle: string): ParsedTitle | null {
-  const title = decodeEntities(rawTitle).replace(/\s+/g, ' ').trim();
+  const title = plainPrice(decodeEntities(rawTitle).replace(/\s+/g, ' ').trim());
   const mall = title.match(/^\[([^\]]+)\]/);
   const body = mall ? title.slice(mall[0].length).trim() : title;
   const { price, isRange, shipping, rest } = parsePrice(body);

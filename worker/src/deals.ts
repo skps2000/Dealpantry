@@ -1,12 +1,12 @@
 import { productWords } from '../../shared/compare';
-import { mallName } from '../../shared/mall';
+import { mallName, mallOfUrl } from '../../shared/mall';
 import { DEAL_TTL_MS, MIN_STATS_COUNT, type Basis, type Category, type Comparison, type DealSource, type DealsResponse, type LatestResponse, type Momentum, type PriceHistory, type Product, type RankedDeal, type ShippingKind, type UnknownReason } from '../../shared/types';
 
 interface DealRow {
   id: string; source: DealSource; url: string; mall: string; product: string; item_key: string; item_name: string; category: Category;
   price: number | null; shipping_kind: ShippingKind; shipping_fee: number; shipping_label: string;
   basis: Basis | null; amount: number | null; unit_price: number | null; unknown_reason: UnknownReason | null;
-  posted_at: number; views: number; comments: number;
+  posted_at: number; views: number; comments: number; votes: number | null; purchases: number | null; buy_url: string | null;
   origin: string | null; compare_kind: Comparison['kind'] | null; compare_key: string | null; compare_label: string | null;
   compare_basis: Basis | null; compare_price: number | null; compare_size: string | null;
   count: number | null; low: number; p25: number; median: number; high: number | null; trend: string | null;
@@ -75,7 +75,7 @@ export async function listDeals(db: D1Database): Promise<DealsResponse> {
       .prepare(
         `SELECT d.*, h.count, h.low, h.p25, h.median, h.high, h.trend FROM deals d
          LEFT JOIN price_history h ON h.compare_key = d.compare_key
-         WHERE d.posted_at > ? ORDER BY d.posted_at DESC LIMIT 300`,
+         WHERE d.posted_at > ? AND d.ended = 0 ORDER BY d.posted_at DESC LIMIT 300`,
       )
       .bind(now - DEAL_TTL_MS),
     db.prepare("SELECT value FROM meta WHERE key = 'collected_at'"),
@@ -96,7 +96,9 @@ export async function listDeals(db: D1Database): Promise<DealsResponse> {
   const momentum = new Map(
     (moves.results as { id: string; span: number; views: number; comments: number }[]).map((m): [string, Momentum] => [m.id, { minutes: Math.round(m.span / 60_000), views: m.views, comments: m.comments }]),
   );
-  const ranked = dropReposts(deals.results as DealRow[]).map((row): RankedDeal => {
+  // 제목에 판매처를 적지 않은 글은 상품 주소로 알아낸다
+  const rows = (deals.results as DealRow[]).map((row) => (row.mall === '기타' ? { ...row, mall: mallOfUrl(row.buy_url) ?? row.mall } : row));
+  const ranked = dropReposts(rows).map((row): RankedDeal => {
     const comparison = toComparison(row);
     const history = toHistory(row);
     return {
@@ -105,7 +107,7 @@ export async function listDeals(db: D1Database): Promise<DealsResponse> {
       shipping: { kind: row.shipping_kind, fee: row.shipping_fee, label: row.shipping_label },
       quantity: row.basis && row.amount !== null ? { basis: row.basis, amount: row.amount } : null,
       unitPrice: row.unit_price, unknownReason: row.unknown_reason, postedAt: row.posted_at, views: row.views,
-      comments: row.comments, origin: row.origin, comparison, history, momentum: momentum.get(row.id) ?? null, score: score(row, comparison, history, now),
+      comments: row.comments, origin: row.origin, comparison, history, momentum: momentum.get(row.id) ?? null, votes: row.votes, purchases: row.purchases, buyUrl: row.buy_url, score: score(row, comparison, history, now),
     };
   });
   const collected = (meta.results[0] as { value: string } | undefined)?.value;

@@ -1,6 +1,6 @@
 // 앱 화면을 옮긴 웹 시안. 분류와 가격 비교는 앱 코드를 그대로 쓴다
 import { isFresh, MIXED_ORIGIN } from '../shared/compare';
-import { momentumText, NEW_MS, pricePosition, trendPoints } from '../shared/insight';
+import { linkOf, momentumText, NEW_MS, reactionText, pricePosition, trendPoints } from '../shared/insight';
 import { mallName, mallOrder } from '../shared/mall';
 import { CATEGORIES, CATEGORY_LABEL, matchItem } from '../shared/catalog';
 import { MIN_STATS_COUNT, type Basis, type Category, type Comparison, SOURCE_LABEL, SOURCE_NOTE, type DealsResponse, type LatestResponse, type RankedDeal } from '../shared/types';
@@ -155,6 +155,11 @@ function momentum(deal: RankedDeal) {
   return text ? `<span class="chip move">${icon('eye')}${text}</span>` : '';
 }
 
+const reaction = (deal: RankedDeal) => {
+  const text = reactionText(deal);
+  return text ? `<span class="sub">${text}</span>` : '';
+};
+
 /** 시간이 흐르면 글자만 고칠 수 있게 시각을 함께 둔다 */
 const ago = (at: number, suffix = '') => `<span data-ago="${at}" data-suffix="${suffix}">${agoText(at)}${suffix}</span>`;
 
@@ -166,12 +171,12 @@ function dealRow(deal: RankedDeal, index: number) {
   const unit = deal.comparison ? compareText(deal.comparison) : '';
   // 무료배송과 "별도 확인"은 줄을 늘릴 만한 정보가 아니라 행에서 뺀다
   const ship = deal.shipping.kind === 'fee' || deal.shipping.kind === 'conditional' ? `<span class="sub">${esc(shippingText(deal.shipping))}</span>` : '';
-  return `<li class="deal${arrived.has(deal.id) ? ' arrived' : ''}"><a href="${safeUrl(deal.url)}" target="_blank" rel="noopener noreferrer">
+  return `<li class="deal${arrived.has(deal.id) ? ' arrived' : ''}"><a href="${safeUrl(linkOf(deal))}" target="_blank" rel="noopener noreferrer">
     <span class="emoji" aria-hidden="true">${CATEGORY_EMOJI[deal.category]}<span class="rank">${index + 1}</span></span><span class="body">
     ${topLine(deal.itemName, mallName(deal.mall), `${SOURCE_LABEL[deal.source] ?? '커뮤니티'} · ${ago(deal.postedAt)}`, Date.now() - deal.postedAt < NEW_MS)}<span class="one">${esc(deal.product)}</span>
-    <span class="prices">${deal.price === null ? '<span class="sub">가격은 링크에서 확인</span>' : `<span class="price">${won(deal.price)}</span>`}${unit && `<span class="sub">${unit}</span>`}${chips(deal, percent)}${ship}${momentum(deal)}</span>${priceTrend(deal)}
+    <span class="prices">${deal.price === null ? '<span class="sub">가격은 링크에서 확인</span>' : `<span class="price">${won(deal.price)}</span>`}${unit && `<span class="sub">${unit}</span>`}${chips(deal, percent)}${ship}${momentum(deal)}${reaction(deal)}</span>${priceTrend(deal)}
     <span class="sr">${index + 1}번, ${esc(shippingText(deal.shipping))}</span></span></a>
-    ${saveButton(`d:${deal.id}`, deal.product, true)}</li>`;
+    <span class="side">${saveButton(`d:${deal.id}`, deal.product, true)}${deal.buyUrl ? `<a class="post" href="${safeUrl(deal.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(deal.product)} ${SOURCE_LABEL[deal.source] ?? '커뮤니티'} 원문 보기">원문</a>` : ''}</span></li>`;
 }
 
 /** 지난 24시간 안에 올라온 딜 중 반응과 가격을 합친 점수가 높은 5개 */
@@ -179,12 +184,12 @@ function todayCards(deals: RankedDeal[]) {
   const today = deals.filter((d) => Date.now() - d.postedAt < DAY && d.price !== null).slice(0, 5);
   if (today.length === 0) return '';
   return `<div class="head"><h2>${icon('flame')}오늘의 딜</h2><span class="sub">지난 24시간 인기</span></div>
-    <div class="today">${today.map((d, i) => `<a class="pick" href="${safeUrl(d.url)}" target="_blank" rel="noopener noreferrer">
+    <div class="today">${today.map((d, i) => `<a class="pick" href="${safeUrl(linkOf(d))}" target="_blank" rel="noopener noreferrer">
       <span class="pick-top"><span class="emoji big" aria-hidden="true">${CATEGORY_EMOJI[d.category]}</span><span class="label">${i + 1}위 · ${CATEGORY_LABEL[d.category]}</span></span>
       ${badges(d.itemName, mallName(d.mall))}<span class="clamp">${esc(d.product)}</span>
       <span class="prices"><span class="price">${won(d.price ?? 0)}</span>${d.comparison ? `<span class="sub">${compareText(d.comparison)}</span>` : ''}</span>
       ${history(d)}${priceTrend(d)}${momentum(d)}
-      <span class="meta sub">${source(d)}<span>${icon('clock')}${ago(d.postedAt)}</span></span></a>`).join('')}</div>`;
+      <span class="meta sub">${source(d)}<span>${icon('clock')}${ago(d.postedAt)}</span>${reaction(d)}</span></a>`).join('')}</div>`;
 }
 
 const tabList = (name: string, options: [string, string][], value: string) =>
@@ -279,7 +284,7 @@ function savedFrom(key: string): Saved | null {
   const at = Date.now();
   if (key.startsWith('d:')) {
     const deal = data?.deals.find((d) => `d:${d.id}` === key);
-    return deal ? { key, url: deal.url, title: deal.product, item: deal.itemName, mall: mallName(deal.mall), price: deal.price, category: deal.category, at } : null;
+    return deal ? { key, url: linkOf(deal), title: deal.product, item: deal.itemName, mall: mallName(deal.mall), price: deal.price, category: deal.category, at } : null;
   }
   const product = productOf(key.slice(2));
   if (!product) return null;

@@ -93,6 +93,12 @@ export interface RankedDeal extends Deal {
   history: PriceHistory | null;
   /** 최근 기록이 없거나 한 번만 읽었으면 null */
   momentum: Momentum | null;
+  /** 커뮤니티 추천 수. 아직 읽지 못했으면 null */
+  votes: number | null;
+  /** 어미새 "샀어요" 수 */
+  purchases: number | null;
+  /** 판매처 상품 주소. 모르면 null이고 커뮤니티 글(url)로 간다 */
+  buyUrl: string | null;
   score: number;
 }
 
